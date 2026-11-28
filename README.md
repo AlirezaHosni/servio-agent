@@ -142,7 +142,8 @@ of these later; the plugin will then talk to Servio instead of SSHing directly.
 ```
 
 Or from a local clone: `/plugin marketplace add C:/path/to/servio-agent`. Then restart Claude
-Code or run `/reload-plugins`. Updates: `/plugin marketplace update servio`.
+Code or run `/reload-plugins`. Updates: `/plugin marketplace update servio`, then start a new
+session (a running one keeps the old plugin folder, which the update removes).
 
 The step-by-step first run (SSH config, inventory, create site, deploy, SSL) is in
 [TUTORIAL.md](TUTORIAL.md).

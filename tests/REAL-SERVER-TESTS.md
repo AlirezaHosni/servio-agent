@@ -71,7 +71,10 @@ Run every check in this list in **Git Bash** on Windows (the shell the plugin ru
   3. **Fixing chat** (in the plugin's repo): gets the findings, fixes the plugin, adds a test.
 - **Install the plugin from the local folder** in the testing chat, so fixes reach it without a
   push: `/plugin marketplace add C:\path\to\servio-agent`, `/plugin install servio-agent@servio`,
-  `/reload-plugins`. After a fix: update it from `/plugin` (or reinstall) and check the version.
+  `/reload-plugins`. After a fix: update it from `/plugin` (or reinstall), then **start a new
+  testing chat** and paste Appendix B again, with one line on where you are. A running session
+  keeps the old plugin folder, which the update deletes: its script paths fail ("No such file"),
+  and the guard hook may not run at all, so changes would go through without asking.
 - **Model:** Sonnet is enough for building the app and for testing (if a lighter model follows
   the skill correctly, every model will). Use Opus in the fixing chat.
 - **Permission mode: default (ask)**, never auto: checking the guard's prompts is part of the test.
