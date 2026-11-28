@@ -1367,6 +1367,25 @@ FAKE_SSH=ok fake_run web1 create-site.sh shop.example.com
 FAKE_SSH=ok fake_run web1 deploy-site.sh shop.example.com
 grep -q "$launcher" "$T/payload" && ok "(the same check does see a real job)" || bad "launcher check can't see a job"
 
+echo "== reload_nginx waits for nginx's new workers (a check right after reload saw the old config)"
+printf '100\n' > "$T/nginx.pid"
+: > "$T/pgrep-calls"   # pgrep runs inside $(...), a subshell: count the calls in a file
+out="$( (source "$S/lib.sh"; NGINX_PID_FILE="$T/nginx.pid"
+    systemctl() { echo "systemctl $*"; }
+    pgrep() { echo x >> "$T/pgrep-calls"; [ "$(wc -l < "$T/pgrep-calls")" -le 3 ] && printf '101\n102\n' || printf '103\n104\n'; }
+    sleep() { :; }
+    reload_nginx; echo "pgrep calls: $(wc -l < "$T/pgrep-calls")") 2>&1)"
+grep -q "^systemctl reload nginx$" <<<"$out" && ok "reload_nginx reloads nginx" || bad "no reload: $out"
+grep -q "^pgrep calls: 4$" <<<"$out" && ok "returns once new workers appear" || bad "didn't wait for new workers: $out"
+out="$( (source "$S/lib.sh"; NGINX_PID_FILE="$T/nginx.pid"; systemctl() { :; }
+    pgrep() { printf '101\n102\n'; }; sleep() { :; }; reload_nginx) 2>&1)"
+grep -q "hasn't started new workers" <<<"$out" && ok "warns (doesn't hang) if workers never change" || bad "no warning: $out"
+out="$( (source "$S/lib.sh"; NGINX_PID_FILE="$T/none.pid"; systemctl() { echo reloaded; }
+    pgrep() { echo "pgrep called"; }; reload_nginx) 2>&1)"
+[ "$out" = "reloaded" ] && ok "no pid file: reload only, no waiting" || bad "no pid file: $out"
+[ "$(grep -c '^ *systemctl reload nginx$' "$S/lib.sh" || true)" = 1 ] && ok "lib.sh reloads nginx only inside reload_nginx" || bad "a direct systemctl reload nginx is left in lib.sh"
+! grep -q "systemctl reload nginx" "$S/delete-site.sh" && ok "delete-site uses reload_nginx" || bad "delete-site reloads directly"
+
 echo "== run.sh refuses bad input before any ssh (exit 2)"
 refuse() { FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" "$@" >/dev/null 2>&1; local rc=$?
            [ "$rc" = 2 ] && ok "run.sh refuses: $*" || bad "run.sh should refuse ($rc): $*"; }

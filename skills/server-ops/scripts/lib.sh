@@ -46,6 +46,7 @@ UBUNTU_VERSIONS="22.04 24.04 26.04"
 ACME_ROOT="/var/www/letsencrypt"
 # Where nginx and certbot keep their files (variables so tests can point them at a fake server).
 NGINX_DIR="/etc/nginx"
+NGINX_PID_FILE="/run/nginx.pid"
 LETSENCRYPT_DIR="/etc/letsencrypt"
 MANAGED_HEADER="# Managed by Servio"
 ACTION_LOG="/var/log/servio-agent.log"
@@ -894,7 +895,29 @@ apply_nginx_config() {
     fi
     [ -z "$old" ] || rm -f "$old"
     # reload, not restart: nginx re-reads its configs without dropping open connections.
+    reload_nginx
+}
+
+# reload_nginx: reload, then wait (up to ~5 s) until nginx answers with the new config.
+# `systemctl reload nginx` only sends a signal and returns at once; the master then reads the
+# configs and starts new workers. A check made in that moment reaches an OLD worker, which
+# doesn't know the new site yet and answers with the default site (status 200, the wrong page).
+# The new workers (children of the master that weren't there before) show the reload is done.
+reload_nginx() {
+    local master before after i
+    master="$(cat "$NGINX_PID_FILE" 2>/dev/null || true)"
+    before="$( [ -n "$master" ] && pgrep -P "$master" 2>/dev/null | sort || true)"
     systemctl reload nginx
+    [ -n "$master" ] && [ -n "$before" ] || return 0
+    for i in $(seq 1 25); do
+        after="$(pgrep -P "$master" 2>/dev/null | sort || true)"
+        if [ -n "$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep . || true)" ]; then
+            sleep 0.3   # old workers close their listening sockets right after
+            return 0
+        fi
+        sleep 0.2
+    done
+    echo "WARNING: nginx was reloaded but hasn't started new workers after 5 seconds." >&2
 }
 
 # ---------------------------------------------------------------------------------------------

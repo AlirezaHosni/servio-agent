@@ -59,7 +59,7 @@ main() {
     step "Removing the nginx config for $domain"
     rm -f "$(nginx_enabled "$domain")" "$available" "$available".bak-* "$available.previous"
     if nginx -t 2>&1; then
-        systemctl reload nginx
+        reload_nginx
     else
         # Not caused by removing a file: another config is broken. Don't reload into it.
         die_state "nginx -t fails because of ANOTHER config. Not reloading; fix that config first."

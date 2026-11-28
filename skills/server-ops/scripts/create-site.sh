@@ -150,6 +150,8 @@ HTML
             check_pass "nginx serves http://$domain" "the placeholder page"
         elif [ "$placeholder" -eq 0 ] && [ "$SITE_STATUS" != "000" ] && [ "$SITE_STATUS" -lt 500 ]; then
             check_pass "nginx serves http://$domain" "status $SITE_STATUS"
+        elif [ "$placeholder" -eq 1 ] && [ "$SITE_STATUS" = "200" ]; then
+            check_fail "nginx serves http://$domain" "status 200, but not the placeholder page (another nginx site answered)"
         else
             check_fail "nginx serves http://$domain" "status $SITE_STATUS"
         fi
