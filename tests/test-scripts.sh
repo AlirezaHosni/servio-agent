@@ -517,7 +517,9 @@ cat > "$PR/composer.json" <<'JSON'
 { "require": { "php": "^8.2", "ext-intl": "*", "ext-gd": "*", "laravel/framework": "^12.0", "laravel/reverb": "^1.0" } }
 JSON
 cat > "$PR/composer.lock" <<'JSON'
-{ "packages": [ { "name": "laravel/framework", "version": "v12.3.1" }, { "name": "laravel/reverb", "version": "v1.4.0" } ] }
+{ "packages": [ { "name": "laravel/framework", "version": "v12.3.1", "require": { "php": "^8.2", "ext-mbstring": "*", "ext-intl": "*" } },
+                { "name": "laravel/reverb", "version": "v1.4.0" }, { "name": "x/xml", "version": "1.0", "require": { "ext-SimpleXML": "*" } } ],
+  "packages-dev": [ { "name": "x/debug", "version": "1.0", "require": { "ext-xdebug": "*" } } ] }
 JSON
 echo '{ "scripts": { "dev": "vite", "build": "vite build" } }' > "$PR/package.json"
 cat > "$PR/app/Jobs/SendInvoice.php" <<'PHP'
@@ -533,7 +535,8 @@ commit="$(git -C "$PR" rev-parse HEAD)"
 plan() { (source "$S/lib.sh"; runuser() { shift 3; "$@"; }; project_plan "$PR" "$commit" nobody
     echo "php=$PLAN_PHP ext=$PLAN_EXTENSIONS laravel=$PLAN_LARAVEL queues=$PLAN_QUEUES sched=$PLAN_SCHEDULER build=$PLAN_BUILD reverb=$PLAN_REVERB horizon=$PLAN_HORIZON docker=$PLAN_DOCKER json=$PLAN_COMPOSER_OK"; print_plan) 2>&1; }
 out="$(plan)"
-[[ "$out" == *"php=^8.2 ext=gd intl laravel=12.3.1"* ]] && ok "plan: PHP constraint, extensions, Laravel version from composer.json/.lock" || bad "plan composer: $out"
+[[ "$out" == *"php=^8.2 ext=gd intl mbstring simplexml laravel=12.3.1"* ]] && ok "plan: PHP constraint, extensions (composer.json and the lock's packages, lowercased, once each), Laravel version" || bad "plan composer: $out"
+[[ "$out" != *xdebug* ]] && ok "plan: packages-dev extensions are left out (deploys use --no-dev)" || bad "plan dev ext: $out"
 [[ "$out" == *"queues=emails,high,invoices,default"* ]] && ok "plan: queue names from onQueue() and \$queue, default last" || bad "plan queues: $out"
 [[ "$out" != *ignore* ]] && ok "plan: a queue 'name' with spaces never reaches the output" || bad "plan injection: $out"
 [[ "$out" == *"sched=1 build=1 reverb=1 horizon=0 docker=0 json=1"* ]] && ok "plan: scheduler, npm build, Reverb found; no Horizon, no Docker" || bad "plan flags: $out"

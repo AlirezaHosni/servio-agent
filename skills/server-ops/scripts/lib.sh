@@ -1101,7 +1101,11 @@ project_plan() {
         my $req = $j[0]{require} || {};
         print "php $req->{php}\n" if defined $req->{php} && !ref $req->{php};
         for (sort keys %$req) { print "ext $1\n" if /^ext-(.+)$/; print "pkg $_\n" if m{^laravel/}; }
+        # The installed packages need extensions too (laravel/framework: mbstring, openssl...).
+        # Only "packages": deploys run composer install --no-dev, so packages-dev never load.
         for my $p (@{ $j[1]{packages} || [] }) { next unless ref $p eq "HASH" && defined $p->{name};
+            my $preq = ref $p->{require} eq "HASH" ? $p->{require} : {};
+            for (sort keys %$preq) { print "ext " . lc($1) . "\n" if /^ext-(.+)$/; }
             print "pkg $p->{name}\n" if $p->{name} =~ m{^laravel/};
             print "laravel $p->{version}\n" if $p->{name} eq "laravel/framework" && defined $p->{version}; }
         my $s = $j[2]{scripts} || {}; print "build\n" if ref $s eq "HASH" && defined $s->{build};
