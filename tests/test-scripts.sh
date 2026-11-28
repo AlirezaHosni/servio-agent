@@ -1309,6 +1309,12 @@ grep -q 'Pin: origin deb.nodesource.com' "$p" && grep -q 'Pin-Priority: 600' "$p
 (source "$S/lib.sh"; [ "$NODE_MAJOR" = 24 ]) && ok "Node.js 24 LTS (22 ends April 2027)" || bad "NODE_MAJOR"
 grep -qE 'apt_get install ca-certificates .* cron$' "$p" && ok "provision installs cron (the schedulers need it; not on every minimal image)" || bad "cron"
 grep -q 'apt_get install $(redis_packages "$VERSION_ID")' "$p" && grep -q 'redis_cli ping' "$p" && ok "provision's redis option installs and checks Redis or Valkey by Ubuntu version" || bad "provision redis"
+echo "== Jobs get a home and a locale (FINDING 5: Composer needs HOME)"
+out="$(env -u HOME -u LANG bash -c 'source "$1/lib.sh"; echo "$HOME|$LANG"' _ "$S" 2>&1)"
+[ "$out" = "/root|C.UTF-8" ] && ok "lib.sh sets HOME=/root and LANG when a job starts without them (systemd gives none)" || bad "lib HOME: $out"
+out="$(HOME=/home/x LANG=de_DE.UTF-8 bash -c 'source "$1/lib.sh"; echo "$HOME|$LANG"' _ "$S" 2>&1)"
+[ "$out" = "/home/x|de_DE.UTF-8" ] && ok "an existing HOME and LANG are kept" || bad "lib HOME kept: $out"
+grep -q -- '--setenv=HOME=/root --setenv=LANG=C.UTF-8' "$S/lib.sh" && ok "systemd jobs start with HOME and LANG set" || bad "systemd-run setenv"
 
 echo "== Long jobs (item 45), in the foreground fallback (no systemd in tests)"
 stub='require_root() { :; }; has_systemd() { false; }; JOBS_DIR='"$T"'/jobs'

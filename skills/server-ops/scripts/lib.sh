@@ -29,6 +29,12 @@ export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 export PAGER=cat SYSTEMD_PAGER=cat GIT_PAGER=cat SYSTEMD_COLORS=0
 export GIT_TERMINAL_PROMPT=0 COMPOSER_NO_INTERACTION=1
 
+# A home folder and a locale, always. Long jobs run under systemd, which starts them with almost
+# no environment: no HOME (Composer refuses to run without it, and npm and git look for it too)
+# and no LANG (apt and perl then warn about the locale on every line). Scripts run as root.
+[ -n "${HOME:-}" ] || export HOME=/root
+[ -n "${LANG:-}" ] || export LANG=C.UTF-8
+
 # Set by run.sh in the lines above this file. Defaults are for tests that load lib.sh directly.
 : "${SERVIO_SCRIPT_NAME:=unknown}" "${SERVIO_SCRIPT_SHA256:=unknown}"
 : "${SERVIO_PLUGIN_VERSION:=unknown}" "${SERVIO_APPROVAL:=fresh}" "${SERVIO_JOB_MODE:=follow}"
@@ -1495,7 +1501,7 @@ servio_launch_job() {
     if has_systemd; then
         systemd-run --quiet --collect --unit="servio-job-$id" \
             --description="servio-agent $SERVIO_SCRIPT_NAME" \
-            --setenv=SUDO_USER="$sudo_user" \
+            --setenv=SUDO_USER="$sudo_user" --setenv=HOME=/root --setenv=LANG=C.UTF-8 \
             -p StandardOutput="append:$dir/output.log" -p StandardError="append:$dir/output.log" \
             /bin/bash -c "$runner" _ "$dir" "$@"
         echo "SERVIO_JOB_ID=$id"
