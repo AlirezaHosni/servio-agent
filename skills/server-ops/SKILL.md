@@ -294,7 +294,10 @@ helps" more than once.
 ### Roll back a deploy
 1. `run.sh <host> deploy-history.sh <domain>` (read-only): past deploys and rollbacks (who,
    result, how long), the releases on disk (`*` = live) and recent deploy job ids (a deploy's
-   full output again: `job-status.sh <id>`).
+   full output again: `job-status.sh <id>`). For "who deployed what", give each deploy its
+   **commit** (7 characters, from the releases list): a log line's time is when the deploy
+   ended, its release is named with the start time (about `duration` earlier); `?` when that
+   release is gone (only the newest are kept).
 2. Dry run: `run.sh <host> rollback-site.sh <domain> [release] --dry-run`. Without a release
    it goes back to the one before the live one. It shows both releases and the **migrations
    that stay** (the database is never rolled back): explain what those mean before asking.
