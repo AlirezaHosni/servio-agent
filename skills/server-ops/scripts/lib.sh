@@ -1203,6 +1203,12 @@ plan_vs_server() {
     elif [ "$PLAN_HORIZON" -eq 1 ]; then
         printf '%s\n' "$workers" | grep -q 'artisan horizon' && check_pass "queue workers" "Horizon runs" \
             || check_warn "queue workers" "the project uses Horizon but it doesn't run (workers: workers.sh)"
+        # Horizon only works Redis queues: with another connection, jobs pile up unseen.
+        case "$queue_conn" in
+            redis) ;;
+            unknown) check_warn "queue connection" "Horizon needs QUEUE_CONNECTION=redis in .env (not set yet)" ;;
+            *) check_warn "queue connection" "QUEUE_CONNECTION=$queue_conn, but Horizon only runs Redis queues: set QUEUE_CONNECTION=redis in .env" ;;
+        esac
     else
         # `|| true`: no worker at all is a normal answer, not an error that should stop the script.
         listening="$(printf '%s\n' "$workers" | grep -oE -- '--queue=[A-Za-z0-9_.,-]+' | cut -d= -f2 | tr ',' '\n' | sort -u || true)"

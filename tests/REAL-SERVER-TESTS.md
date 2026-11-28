@@ -275,7 +275,8 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
       Mode `600`, owner the site user.
 - [ ] Run it again → "nothing changes" (it already works).
 - [ ] Finish the `.env` by hand as the site user (APP_KEY, APP_URL, APP_ENV=production,
-      APP_DEBUG=false, QUEUE_CONNECTION=database). Edit it as the site user
+      APP_DEBUG=false, QUEUE_CONNECTION=database, or **redis** when the app uses Horizon, as the
+      Appendix A app does: Horizon only runs Redis queues). Edit it as the site user
       (`sudo -u s_… -i`, then `nano shop.example.com/shared/.env`) so it stays theirs, mode 600.
       **APP_KEY**, either way (once; never change it later: it logs everyone out and makes
       encrypted data unreadable). Claude can't do this: `key:generate` isn't on the artisan

@@ -585,6 +585,18 @@ out="$(FAKE_CRON='* * * * * php artisan schedule:run' FAKE_REDIS=1 vs)"
 out="$(FAKE_NODE=v18.19.0 vs)"; [[ "$out" == *"WARN          Node.js: v18"* ]] && ok "vs server: Node 18 is a warning (Vite 6+ needs 20)" || bad "vs node: $out"
 printf 'QUEUE_CONNECTION=sync\n' > "$(lay site_dir shop.example.com)/shared/.env"
 out="$(vs)"; [[ "$out" == *"PASS          queue workers: QUEUE_CONNECTION=sync"* && "$out" != *"Redis"* ]] && ok "vs server: sync needs no worker and no Redis" || bad "vs sync: $out"
+# Horizon only works Redis queues: another QUEUE_CONNECTION (or none) is a warning.
+vsh() { (source "$S/lib.sh"; HOME_BASE="$srv/home"; SUPERVISOR_DIR="$SV"; runuser() { shift 3; "$@"; }
+    php8.4() { case "$1" in -r) echo 8.4.3 ;; -m) printf '[PHP Modules]\nCore\n' ;; esac; }
+    node() { echo v24.1.0; }; crontab() { return 0; }; redis-server() { :; }; systemctl() { return 0; }
+    PLAN_PHP="^8.2" PLAN_EXTENSIONS="" PLAN_QUEUES="default" PLAN_SCHEDULER=0 PLAN_BUILD=0 PLAN_REVERB=0 PLAN_HORIZON=1
+    plan_vs_server shop.example.com 8.4) 2>&1; }
+printf 'QUEUE_CONNECTION=database\n' > "$(lay site_dir shop.example.com)/shared/.env"
+out="$(vsh)"; [[ "$out" == *"WARN          queue connection: QUEUE_CONNECTION=database, but Horizon only runs Redis queues"* ]] && ok "vs server: Horizon with QUEUE_CONNECTION=database is a warning" || bad "vs horizon database: $out"
+printf 'QUEUE_CONNECTION=redis\n' > "$(lay site_dir shop.example.com)/shared/.env"
+out="$(vsh)"; [[ "$out" != *"queue connection"* ]] && ok "vs server: Horizon with redis: no queue connection warning" || bad "vs horizon redis: $out"
+: > "$(lay site_dir shop.example.com)/shared/.env"
+out="$(vsh)"; [[ "$out" == *"WARN          queue connection: Horizon needs QUEUE_CONNECTION=redis in .env (not set yet)"* ]] && ok "vs server: Horizon with no QUEUE_CONNECTION yet is a warning" || bad "vs horizon unset: $out"
 rm -f "$(lay site_dir shop.example.com)/shared/.env" "$SV/$u-worker.conf"; touch "$(lay site_dir shop.example.com)/shared/.env"
 
 echo "== release folders and zero-downtime deploys (item 15)"
