@@ -6,7 +6,9 @@
 #   bash run.sh <host> site-files.sh shop.example.com                     # the top level
 #   bash run.sh <host> site-files.sh shop.example.com storage/logs 2
 #
-#   folder  inside the site (like "storage/logs"); default: the site's folder itself
+#   folder  inside the site (like "shared" or "releases"); an app folder like "storage/logs"
+#           that isn't at the top is looked up in the live release (current/); default: the
+#           site's folder itself
 #   depth   how deep to go, 1 to 3 (default 1). At most 300 entries are listed.
 #
 # Left out of the listing: .env files (.env, .env.production, .env.example too: it often holds
@@ -32,6 +34,11 @@ main() {
     dir="$(site_dir "$domain")"
     [ -d "$dir" ] || die_state "$dir doesn't exist: $domain isn't set up on this server."
     target="$dir/$folder"; [ "$folder" = "." ] && target="$dir"
+    # Release layout: the app's folders (storage/logs, app, public) are in the live release, so
+    # "storage/logs" means current/storage/logs (which leads to shared/storage/logs).
+    if [ ! -e "$target" ] && [ -e "$dir/current/$folder" ]; then
+        target="$dir/current/$folder"; folder="current/$folder"
+    fi
     [ -e "$target" ] || die_state "No folder $folder in $domain."
     # Where it REALLY is (symlinks resolved) must still be inside the site.
     real_dir="$(realpath -e "$dir")"

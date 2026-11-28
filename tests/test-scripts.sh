@@ -441,6 +441,13 @@ out="$(sf human_size 1536; sf human_size 5242880; sf human_size 12)"; [ "$out" =
 for a in "shop.example.com ../x" "shop.example.com storage/../.. 1" "shop.example.com storage 9" "shop.example.com /etc"; do
     out="$(sf main $a; echo "rc=$?")"; [[ "$out" == *"rc=2"* ]] && ok "site-files refuses '$a' (exit 2)" || bad "site-files '$a': $out"
 done
+# Release layout: "storage/logs" isn't at the site's top level; it means current/storage/logs.
+sfm() { (source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/site-files.sh"); HOME_BASE="$T/sfhome"; require_root() { :; }; main "$@") 2>&1; }
+sfdir="$( (source "$S/lib.sh"; HOME_BASE="$T/sfhome"; site_dir shop.example.com) )"
+mkdir -p "$sfdir/current/storage/logs" "$sfdir/releases" "$sfdir/shared"; touch "$sfdir/current/storage/logs/laravel.log"
+out="$(sfm shop.example.com storage/logs 1; echo "rc=$?")"
+[[ "$out" == *"in current/storage/logs"* && "$out" == *"laravel.log"* && "$out" == *"rc=0"* ]] && ok "site-files: storage/logs is looked up in the live release" || bad "sf current: $out"
+out="$(sfm shop.example.com nothing/here 1; echo "rc=$?")"; [[ "$out" == *"No folder nothing/here"* ]] && ok "site-files: a folder in neither place is still 'No folder'" || bad "sf none: $out"
 
 echo "== security-check.sh (item 7)"
 sc() { (source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/security-check.sh"); "$@") 2>&1; }
