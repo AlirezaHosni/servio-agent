@@ -240,8 +240,10 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
 
 ## 7. HTTPS (Let's Encrypt)
 
-- [ ] Before DNS points here (use a name with no record yet): "Give nodns.example.com HTTPS" →
-      stops at the self-check, "doesn't reach this server yet", Let's Encrypt never asked.
+- [ ] Before DNS points here: use a site that exists on the server (created in section 4) but
+      has **no DNS record**, e.g. `shop2.example.com`: "Give shop2.example.com HTTPS" → stops at
+      the self-check, "doesn't reach this server yet", Let's Encrypt never asked. (A name that
+      isn't a site stops earlier, at "no such site", so it doesn't test the self-check.)
 - [ ] Say: "Give shop.example.com HTTPS." Dry run shows where it points and the nginx diff. Real
       run (a job). Pass if: PASS "https://… answers with a valid certificate", PASS "http://…
       redirects to https", `SERVIO_CERTIFICATE_EXPIRES=`.
