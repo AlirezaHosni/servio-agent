@@ -757,21 +757,31 @@ retire_ppa() {
     echo "Moved to $APT_BACKUP_DIR."
 }
 
-# bootstrap_sury_keyring: the FIRST copy of sury's signing key, from sury's keyring package
-# over HTTPS (as its README does). Only the key file is taken out of the .deb (dpkg-deb -x):
-# none of the package's install scripts run as root. Then the keyring PACKAGE is installed by
-# apt from the repository it now trusts (signed), so future key changes arrive as updates.
-bootstrap_sury_keyring() {
+# refresh_sury_keyring: sury's signing key, from sury's keyring package over HTTPS (as its README
+# does). Only the key file is taken out of the .deb (dpkg-deb -x): none of the package's install
+# scripts run as root. The package itself is NOT in the php repository's package lists (apt can't
+# install or update it from there), so provision refreshes the key file on every run: a key
+# change at sury is picked up by running provision again. If the download fails and a key is
+# already in place, it's kept (a warning, not a failure).
+refresh_sury_keyring() {
     local deb dir name
     deb="$(mktemp)"; dir="$(mktemp -d)"
     add_exit_hook "rm -rf '$deb' '$dir'"
-    curl -fsSL --max-time 60 -o "$deb" "$SURY_KEYRING_DEB_URL" || die "Couldn't download sury's keyring package."
+    if ! curl -fsSL --max-time 60 -o "$deb" "$SURY_KEYRING_DEB_URL"; then
+        [ -s "$SURY_KEYRING" ] || die "Couldn't download sury's keyring package (and no key is in place yet)."
+        echo "WARNING: couldn't download sury's keyring package; keeping the key already in place."
+        return 0
+    fi
     name="$(dpkg-deb -f "$deb" Package 2>/dev/null || true)"
     [ "$name" = "$SURY_KEYRING_PACKAGE" ] || die_refused "The download isn't the $SURY_KEYRING_PACKAGE package ('$name'). Not using it."
     dpkg-deb -x "$deb" "$dir"
     [ -s "$dir$SURY_KEYRING" ] && [ ! -L "$dir$SURY_KEYRING" ] || die_refused "The keyring package has no $SURY_KEYRING. Not using it."
-    install -m 644 -o root -g root "$dir$SURY_KEYRING" "$SURY_KEYRING"
-    echo "Signing key(s): $(gpg --show-keys --with-colons "$SURY_KEYRING" 2>/dev/null | awk -F: '$1 == "fpr" { print $10 }' | tr '\n' ' ')"
+    if [ -f "$SURY_KEYRING" ] && cmp -s "$dir$SURY_KEYRING" "$SURY_KEYRING"; then
+        echo "Signing key: unchanged."
+    else
+        install -m 644 -o root -g root "$dir$SURY_KEYRING" "$SURY_KEYRING"
+        echo "Signing key(s): $(gpg --show-keys --with-colons "$SURY_KEYRING" 2>/dev/null | awk -F: '$1 == "fpr" { print $10 }' | tr '\n' ' ')"
+    fi
 }
 
 # Redis or Valkey (v0.8). Ubuntu 26.04 has no Redis package any more (Redis changed its

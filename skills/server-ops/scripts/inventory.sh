@@ -45,6 +45,9 @@ main() {
     echo "composer:  $(command -v composer >/dev/null 2>&1 && echo installed || echo missing)"
     echo "certbot:   $(command -v certbot >/dev/null 2>&1 && echo "installed, renewal timer $(systemctl is-active certbot.timer 2>/dev/null || true)" || echo missing)"
     echo "supervisor: $(command -v supervisord >/dev/null 2>&1 && systemctl is-active supervisor 2>/dev/null || echo missing)"
+    echo "mysql:     $(service_state mysql)"
+    local ru
+    if ru="$(redis_unit)"; then echo "redis:     $ru ($(systemctl is-active "$ru" 2>/dev/null || true))"; else echo "redis:     not installed"; fi
     if command -v ufw >/dev/null 2>&1; then
         echo "firewall:  $(ufw status | head -n 1)"
     fi
@@ -53,6 +56,7 @@ main() {
     failed="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}'         | grep -E '^[A-Za-z0-9@._:-]{1,100}$' | tr '
 ' ' ' || true)"
     [ -z "$failed" ] || problem "server: failed services: ${failed% }"
+    last_provision_problem
     [ -z "$(ppa_source_files)" ] || problem "server: PHP comes from the old ondrej/php PPA (frozen, no security updates): run provision-server.sh with its PHP versions to move to packages.sury.org"
     disk_pct="$(df -P / | awk 'NR==2 {sub(/%/, "", $5); print $5}')"
     [[ "$disk_pct" =~ ^[0-9]+$ ]] && [ "$disk_pct" -ge 90 ] && problem "server: disk / is $disk_pct% full"
@@ -185,6 +189,33 @@ site_report() {
     [ -z "$SITE_ALIASES" ] || echo "    also:      $SITE_ALIASES"
     [ -z "$SITE_WWW" ] || echo "    www:       $SITE_WWW -> $domain"
     if [ "$SITE_SUSPENDED" -eq 1 ]; then echo "    SUSPENDED: visitors see the 503 page (suspend-site.sh resume)"; problem "$domain: suspended"; fi
+}
+
+# service_state <unit>: active / inactive / failed, or "not installed".
+service_state() {
+    if systemctl cat "$1.service" >/dev/null 2>&1; then systemctl is-active "$1" 2>/dev/null || true
+    else echo "not installed"; fi
+}
+
+# last_provision_problem: a Problem if the newest provision job failed or was stopped (the
+# server may be half set up). Job folders are named by start time, so the newest sorts last.
+last_provision_problem() {
+    [ -d "$JOBS_DIR" ] || return 0
+    local id dir state rc
+    for id in $(ls -1 "$JOBS_DIR" 2>/dev/null | sort -r); do
+        valid_job_id "$id" || continue
+        dir="$JOBS_DIR/$id"
+        grep -qx 'script=provision-server.sh' "$dir/meta" 2>/dev/null || continue
+        state="$(job_state "$id")"
+        if [ "$state" = finished ]; then
+            rc="$(cat "$dir/exit-code" 2>/dev/null || true)"
+            [ "$rc" = 0 ] || problem "server: the last provision (job $id) failed with exit ${rc:-?}: the server may be half set up (job-status.sh $id; fix the cause, then provision again)"
+        elif [ "$state" = stopped ]; then
+            problem "server: the last provision (job $id) stopped before it finished: provision again"
+        fi
+        return 0
+    done
+    return 0
 }
 
 servio_run "$@"

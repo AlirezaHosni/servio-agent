@@ -77,17 +77,14 @@ main() {
 
     step "PHP's package source: packages.sury.org"
     [[ "${VERSION_CODENAME:-}" =~ ^[a-z]{3,20}$ ]] || die_state "Couldn't read Ubuntu's codename from /etc/os-release."
-    if has_sury_source && dpkg -s "$SURY_KEYRING_PACKAGE" >/dev/null 2>&1; then
-        echo "Already added."
-    elif dry_run; then
-        echo "[dry-run] would take sury's signing key from its keyring package (key file only, no install"
-        echo "          scripts), add: $(sury_source_line "$VERSION_CODENAME")"
-        echo "          and install $SURY_KEYRING_PACKAGE from that repository (it keeps the key up to date)"
+    if dry_run; then
+        echo "[dry-run] would refresh sury's signing key from its keyring package (the key file only, no"
+        echo "          install scripts) and write $SURY_LIST:"
+        echo "          $(sury_source_line "$VERSION_CODENAME")"
     else
-        [ -s "$SURY_KEYRING" ] || bootstrap_sury_keyring
+        # Every run: nothing else keeps sury's key current (see refresh_sury_keyring).
+        refresh_sury_keyring
         sury_source_line "$VERSION_CODENAME" | write_file "$SURY_LIST" 644 root:root
-        apt_get update
-        apt_get install "$SURY_KEYRING_PACKAGE"
     fi
     apt_get update
 

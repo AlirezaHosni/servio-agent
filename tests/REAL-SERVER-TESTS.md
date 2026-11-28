@@ -139,7 +139,7 @@ Keep a copy of this file, tick what passes, and for every failure write down: th
       `provision-server.sh 8.4 8.3 mysql redis --dry-run`. Pass if the dry run shows:
   - [ ] the Ubuntu version accepted, the SSH port(s) read from `sshd -T`
   - [ ] "PHP's package source: the old PPA … None", then packages.sury.org would be added (key
-        file only, then the keyring package from the repo)
+        file only, refreshed on every run)
   - [ ] the package list, NodeSource for Node **24**, the nginx/PHP changes, the firewall plan
 - [ ] Approve. Claude runs it with `--detach` and follows it with `job-status.sh`.
 - [ ] **A dropped connection doesn't stop it:** while it installs, close the laptop lid or kill
@@ -150,7 +150,7 @@ Keep a copy of this file, tick what passes, and for every failure write down: th
       server, Redis running and only on this server, **PHP from packages.sury.org**.
 - [ ] Check on the server yourself:
   - [ ] `cat /etc/apt/sources.list.d/php.list` → `deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ <codename> main`
-  - [ ] `dpkg -s debsuryorg-archive-keyring` → installed
+  - [ ] `gpg --show-keys /usr/share/keyrings/debsuryorg-archive-keyring.gpg` → sury's key(s)
   - [ ] `apt policy php8.4-fpm` → from packages.sury.org
   - [ ] `apt policy nodejs` → NodeSource, priority 600; `node -v` → v24
   - [ ] `cat /etc/apt/preferences.d/nodesource` → the pin

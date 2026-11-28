@@ -1244,15 +1244,28 @@ p="$S/provision-server.sh"
     && ok "provision retires the PPA BEFORE the first apt-get update (its label can make update fail)" || bad "retire order"
 ! grep -qE 'add-apt-repository|software-properties-common' "$p" && ok "provision no longer adds any PPA" || bad "PPA still added"
 KB="$T/kb"; mkdir -p "$KB"
-kb() { (source "$S/lib.sh"; SURY_KEYRING="$KB/keyring.gpg"; curl() { echo deb > "${@: -2:1}"; }
-        dpkg-deb() { case "$1" in -f) echo "${FAKE_PKG:-debsuryorg-archive-keyring}" ;; -x) mkdir -p "$3$KB"; [ -n "${FAKE_NOKEY:-}" ] || echo KEY > "$3$KB/keyring.gpg" ;; esac; }
-        install() { cp "${@: -2:1}" "${@: -1}"; }; gpg() { echo "fpr:::::::::ABCDEF0123:"; }; bootstrap_sury_keyring) 2>&1; }
+kb() { (source "$S/lib.sh"; SURY_KEYRING="$KB/keyring.gpg"; curl() { [ -z "${FAKE_NODL:-}" ] || return 22; echo deb > "${@: -2:1}"; }
+        dpkg-deb() { case "$1" in -f) echo "${FAKE_PKG:-debsuryorg-archive-keyring}" ;; -x) mkdir -p "$3$KB"; [ -n "${FAKE_NOKEY:-}" ] || echo "${FAKE_KEY:-KEY}" > "$3$KB/keyring.gpg" ;; esac; }
+        install() { cp "${@: -2:1}" "${@: -1}"; }; gpg() { echo "fpr:::::::::ABCDEF0123:"; }; refresh_sury_keyring) 2>&1; }
+out="$(FAKE_NODL=1 kb)"; [ $? = 1 ] && [ ! -f "$KB/keyring.gpg" ] && ok "sury keyring: no download and no key yet = provision stops" || bad "kb nodl first: $out"
 out="$(FAKE_PKG=evil-package kb)"; [ $? = 4 ] && [ ! -f "$KB/keyring.gpg" ] && ok "sury keyring: a download that isn't sury's keyring package is refused" || bad "kb name: $out"
 out="$(FAKE_NOKEY=1 kb)"; [ $? = 4 ] && ok "sury keyring: a package without the key file is refused" || bad "kb nokey: $out"
 out="$(kb)"; [ $? = 0 ] && [ "$(cat "$KB/keyring.gpg")" = KEY ] && [[ "$out" == *"Signing key(s): ABCDEF0123"* ]] \
     && ok "sury keyring: only the key file is taken (dpkg-deb -x, no install scripts run); fingerprint shown" || bad "kb ok: $out"
-grep -q 'dpkg-deb -x' "$S/lib.sh" && ! grep -q 'dpkg -i' "$S/lib.sh" "$p" && grep -q 'apt_get install "$SURY_KEYRING_PACKAGE"' "$p" \
-    && ok "the keyring PACKAGE is then installed by apt from the signed repository (keeps the key current)" || bad "kb package"
+out="$(kb)"; [[ "$out" == *"Signing key: unchanged."* ]] && ok "sury keyring: refreshed on every provision; unchanged = nothing written" || bad "kb unchanged: $out"
+out="$(FAKE_KEY=NEWKEY kb)"; [ "$(cat "$KB/keyring.gpg")" = NEWKEY ] && ok "sury keyring: a changed key at sury replaces the old one" || bad "kb changed: $out"
+out="$(FAKE_NODL=1 kb)"; [ $? = 0 ] && [[ "$out" == *"keeping the key already in place"* ]] && ok "sury keyring: a failed download keeps the existing key (warning, not a failure)" || bad "kb nodl kept: $out"
+grep -q 'dpkg-deb -x' "$S/lib.sh" && ! grep -q 'dpkg -i' "$S/lib.sh" "$p" && ! grep -q 'apt_get install "$SURY_KEYRING_PACKAGE"' "$p" && grep -q '^        refresh_sury_keyring$' "$p" \
+    && ok "provision never installs the keyring package (it isn't in sury's package lists): it refreshes the key file itself" || bad "kb package"
+JI="$T/jobsinv"; mkdir -p "$JI/20261128-083950-a7b710" "$JI/20261127-100000-aaaaaa" "$JI/20261128-090000-bbbbbb"
+printf 'script=provision-server.sh\n' > "$JI/20261128-083950-a7b710/meta"; echo 1 > "$JI/20261128-083950-a7b710/exit-code"
+printf 'script=provision-server.sh\n' > "$JI/20261127-100000-aaaaaa/meta"; echo 0 > "$JI/20261127-100000-aaaaaa/exit-code"
+printf 'script=deploy-site.sh\n' > "$JI/20261128-090000-bbbbbb/meta"; echo 0 > "$JI/20261128-090000-bbbbbb/exit-code"
+li() { (source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/inventory.sh"); JOBS_DIR="$JI"; problem() { echo "PROBLEM $*"; }; last_provision_problem) 2>&1; }
+out="$(li)"; [[ "$out" == *"PROBLEM server: the last provision (job 20261128-083950-a7b710) failed with exit 1"* ]] \
+    && ok "inventory: the newest provision failed = a Problem (half set up), other jobs ignored" || bad "inv provision failed: $out"
+mkdir -p "$JI/20261128-100000-cccccc"; printf 'script=provision-server.sh\n' > "$JI/20261128-100000-cccccc/meta"; echo 0 > "$JI/20261128-100000-cccccc/exit-code"
+out="$(li)"; [ -z "$out" ] && ok "inventory: a later successful provision clears it" || bad "inv provision ok: $out"
 echo "deb https://ppa.launchpadcontent.net/ondrej/php/ubuntu/ noble main" > "$AP/src/again.list"
 out="$( (source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/updates.sh"); APT_SOURCES_DIR="$AP/src"; require_root() { :; }; lock_site() { :; }; apt-get() { echo "APT RAN"; }; main upgrade) 2>&1)"; rc=$?
 [ "$rc" = 3 ] && [[ "$out" == *"old ondrej/php PPA"* && "$out" != *"APT RAN"* ]] && ok "updates: refuses on a server still using the PPA, before apt-get update" || bad "updates ppa: $rc $out"
