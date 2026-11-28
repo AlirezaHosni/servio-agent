@@ -194,6 +194,8 @@ On a fresh 22.04 or 24.04 server (not provisioned yet):
   - [ ] `/etc/php/8.4/fpm/pool.d/<user>.conf` and the socket `/run/php/php8.4-fpm-<user>.sock`
   - [ ] `/etc/nginx/sites-enabled/shop.example.com` starts with `# Managed by Servio`
 - [ ] `curl -H 'Host: shop.example.com' http://<server-ip>/` → "This site is set up" page.
+  In Git Bash, or `curl.exe` in PowerShell (in Windows PowerShell 5.1, plain `curl` is a
+  different command, `Invoke-WebRequest`, and rejects `-H`).
 - [ ] Add the deploy key to the GitHub repo (Settings → Deploy keys, read-only).
 - [ ] **Isolation:** create a second site `shop2.example.com`. As shop2's user
       (`sudo -u s_shop2… cat /home/s_shopexamplecom_*/shop.example.com/shared/.env` once a .env
