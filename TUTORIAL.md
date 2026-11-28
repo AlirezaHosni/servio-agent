@@ -24,6 +24,14 @@ Claude never sees your keys, the server's address or its user. It only runs `ssh
 (always with `BatchMode=yes`: ssh may never stop to ask a question), and your own SSH config does
 the rest. Do everything in this section yourself, in your own terminal, not through Claude.
 
+> **Windows: run the `bash` blocks in Git Bash** (Start menu → "Git Bash"), the shell Claude
+> Code itself uses. Not PowerShell or cmd: if WSL is installed, `bash` there is **WSL's** bash, a
+> separate Linux with its own `~/.ssh`, its own tools and different paths. A check that passes
+> there proves nothing about Git Bash, and WSL's `bash` re-reads its arguments as a command line,
+> so a `;` inside one becomes a second command. The `powershell` blocks are for PowerShell.
+> From PowerShell, Git Bash can be called by its full path:
+> `& "C:\Program Files\Git\bin\bash.exe" -c "..."`.
+
 **a. A key ssh can use without asking.** Pick one:
 
 - **You make the key.** On your laptop (never on the server: a private key should be created
@@ -91,10 +99,10 @@ the scripts stop if it ever changes.
 You should see `sudo works`. If it asks for a password, the user needs passwordless sudo (or
 use `root`).
 
-**d. Check it works the way the scripts connect** (no questions, through Git Bash on Windows):
+**d. Check it works the way the scripts connect** (no questions; on Windows, in Git Bash):
 
 ```bash
-bash -c "ssh -o BatchMode=yes web1 'echo OK'"
+ssh -o BatchMode=yes web1 'echo OK'
 ```
 
 `OK` means Claude can reach the server. "Permission denied" means ssh can't use the key without
@@ -390,6 +398,8 @@ it run. Remove the deploy key from GitHub afterwards. MySQL databases are not to
 |---|---|---|
 | `Permission denied (publickey)` connecting to `web1` | ssh can't use your key without asking, or it isn't on the server | run step 2d; a key with a passphrase needs an agent (on Windows, Git Bash's ssh doesn't use Windows' ssh-agent: use a key without a passphrase); check `IdentityFile` and `authorized_keys` |
 | `UNPROTECTED PRIVATE KEY FILE` (Windows) | the key file can be read by other users | `icacls` command in step 2a |
+| `wsl: ...` messages, or `No such file or directory` for a `C:/...` path, when running `bash` in PowerShell | PowerShell found WSL's `bash`, not Git Bash | use the Git Bash app, or `& "C:\Program Files\Git\bin\bash.exe" ...` (see step 2) |
+| A check works in PowerShell but Claude still can't connect | PowerShell used Windows' own ssh (or WSL); Claude uses Git Bash's ssh | run the check in Git Bash (step 2d) |
 | `Host key verification failed` | first connection, host key unknown | run `ssh web1` by hand once and accept |
 | `sudo: a password is required` | user lacks passwordless sudo | use `root`, or add a `NOPASSWD` sudoers rule |
 | `Permission denied (publickey)` during deploy, from git | the deploy key isn't on the repository | add the `SERVIO_DEPLOY_KEY` line as a deploy key |

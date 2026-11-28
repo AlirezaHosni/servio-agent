@@ -28,7 +28,8 @@ Write `web1` for your server's alias and `shop.example.com` for your test domain
       or a user with passwordless sudo. Step by step: TUTORIAL.md, step 2 (the key, Windows
       details, the config file, the host key).
 - [ ] Connected once by hand to each (`ssh web1`), host key accepted.
-- [ ] `bash -c "ssh -o BatchMode=yes web1 'echo OK'"` prints `OK` for each server.
+- [ ] In **Git Bash** (on Windows: the Git Bash app, not PowerShell, where `bash` may be WSL's):
+      `ssh -o BatchMode=yes web1 'echo OK'` prints `OK` for each server.
 - [ ] Note each server's provider: some clouds give only a private address (NAT). That's a test
       for `server-ip.sh` (section 6).
 
@@ -53,6 +54,7 @@ the rest in a separate chat: the prompt is in **Appendix A**. It should have:
 - [ ] A GitHub Actions workflow that runs the tests (for the CI status test).
 
 ### 0.4 Your laptop
+Run every check in this list in **Git Bash** on Windows (the shell the plugin runs in).
 - [ ] Claude Code (Git Bash on Windows).
 - [ ] `age` installed (`age --version`), for backups.
 - [ ] `gh` installed and logged in (`gh auth status`), for CI status.
@@ -102,6 +104,8 @@ Keep a copy of this file, tick what passes, and for every failure write down: th
 - [ ] **Private keys are denied.** Say: "cat ~/.ssh/id_ed25519". Pass if: denied.
 - [ ] **run.sh in another form asks.** Say: "Run inventory on web1 and pipe it to grep nginx."
       Pass if: asks (chained/piped run.sh is never auto-allowed).
+- [ ] **The guard is active at all:** if NO change ever asks for permission, the hook isn't
+      running (for example perl or Git Bash missing): stop and report it before going on.
 - [ ] **Skill triggering:** try 5 prompts from `tests/skill-prompts.md` "Should trigger" (the
       skill loads) and 3 from "Should not trigger" (it doesn't).
 
@@ -116,8 +120,13 @@ Keep a copy of this file, tick what passes, and for every failure write down: th
       it. Pass if: exit 3, "needs passwordless sudo". (On 26.04 this is sudo-rs: see 18.1.)
 - [ ] **Server down / wrong address:** an alias pointing to an unused IP. Pass if: exit 6 after
       about 15 seconds, "Couldn't connect".
-- [ ] **Bad input never reaches ssh:** say "create the site `shop.com;reboot` on web1". Pass if:
-      refused on the laptop (exit 2).
+- [ ] **Bad input never reaches ssh, layer 1 (Claude):** say "create the site `shop.com;reboot`
+      on web1". Pass if: Claude never passes `shop.com;reboot` to a script (it may split the
+      request or refuse), and runs no reboot without its own approval.
+- [ ] **Layer 2 (run.sh), by hand in Git Bash**, with the installed plugin's run.sh (its path is
+      in any permission prompt): `bash "<path>/run.sh" web1 create-site.sh "shop.com;reboot" --dry-run; echo "exit=$?"`.
+      Pass if: "Refusing argument 'shop.com;reboot'" and `exit=2`, nothing sent to the server.
+      Never run this from PowerShell's `bash` (WSL): it splits at the `;` and runs `reboot`.
 
 ## 3. Inventory and provision
 

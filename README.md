@@ -122,7 +122,8 @@ of these later; the plugin will then talk to Servio instead of SSHing directly.
 
 ## Requirements
 
-- Claude Code (with Git Bash on Windows, which Claude Code needs anyway)
+- Claude Code (with Git Bash on Windows, which Claude Code needs anyway). On Windows, run your own
+  checks in Git Bash too: in PowerShell, `bash` may be WSL's, a different system
 - `ssh` with a key it can use without asking (in an SSH agent, or on Windows a key without a
   passphrase: Git Bash's ssh doesn't use Windows' ssh-agent), and a `Host` alias per server in
   `~/.ssh/config` ([TUTORIAL.md](TUTORIAL.md), step 2)
