@@ -88,8 +88,10 @@ form is asked with a warning. If the guard denies a command, say why and stop.
 **Long scripts run as a job on the server** (provision, deploy, SSL): a dropped connection
 doesn't stop them. By default `run.sh` follows the job's output live and exits with its exit
 code. For a provision, or anything likely over 5 minutes, add `--detach`: it prints
-`SERVIO_JOB_ID=…` and returns; then check `job-status.sh <id> <offset>` about every 30 seconds,
-passing the `SERVIO_JOB_OFFSET` from the previous answer, until `SERVIO_JOB_STATE=finished`.
+`SERVIO_JOB_ID=…` and returns; then follow it with `job-status.sh <id> <offset> 60`: it waits on
+the server up to 60 seconds (less if the job ends) and prints the new output. Repeat with the
+`SERVIO_JOB_OFFSET` from the previous answer until `SERVIO_JOB_STATE=finished`. Never put
+`sleep` (or anything else) in front of run.sh: Claude Code blocks long sleeps, and the guard asks.
 
 **Exit codes** (from every script):
 
@@ -355,7 +357,8 @@ workers.sh if they should). Deploys still work while suspended (the health check
 
 ### Follow, check or stop a long job
 - `run.sh <host> job-status.sh` lists the last 10 jobs (script, state, exit code, who).
-- `run.sh <host> job-status.sh <id> <offset>` shows new output and the state (read-only).
+- `run.sh <host> job-status.sh <id> <offset> [wait]` shows new output and the state (read-only);
+  `wait` (up to 90 s) waits on the server while the job runs.
 - `run.sh <host> job-stop.sh <id>` stops a running job: a change, needs an OK. Warn first that
   a job stopped halfway can leave things half done; check with inventory afterwards.
 

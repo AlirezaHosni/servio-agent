@@ -2,10 +2,13 @@
 # job-status.sh: how a long job is doing (provision, deploy, SSL started with run.sh). READ-ONLY.
 #
 #   bash run.sh <host> job-status.sh                      the last 10 jobs on this server
-#   bash run.sh <host> job-status.sh <job-id> [offset]    one job: state, exit code, new output
+#   bash run.sh <host> job-status.sh <job-id> [offset] [wait]
+#                                                         one job: state, exit code, new output
 #
-# With an offset, only the output written since then is printed, so checking every ~30 seconds
-# shows each line once. The last lines are always:
+# With an offset, only the output written since then is printed, so each line is shown once.
+# wait (1-90 seconds): wait ON THE SERVER until the job ends or that time has passed, then
+# answer. That's how to follow a running job: no `sleep` on the laptop (Claude Code blocks long
+# sleeps, and the guard asks about chained commands). The last lines are always:
 #   SERVIO_JOB_STATE=running|finished|stopped|unknown
 #   SERVIO_JOB_EXIT=<code>        (only when finished: 0 = success, see the exit codes in lib.sh)
 #   SERVIO_JOB_OFFSET=<bytes>     pass this as the offset next time
@@ -14,7 +17,7 @@
 # again (rule 38). A deploy may still be running, or may have finished.
 
 main() {
-    local id="${1:-}" offset="${2:-0}" dir state
+    local id="${1:-}" offset="${2:-0}" wait="${3:-0}" dir state waited=0
     require_root
 
     if [ -z "$id" ]; then
@@ -36,10 +39,16 @@ main() {
 
     valid_job_id "$id" || die_input "Invalid job id '$id' (it looks like 20261123-140501-a1b2c3)."
     [[ "$offset" =~ ^[0-9]{1,12}$ ]] || die_input "Invalid offset '$offset' (a number of bytes)."
+    [[ "$wait" =~ ^[0-9]{1,2}$ ]] && [ "$wait" -le 90 ] || die_input "Invalid wait '$wait' (0-90 seconds)."
     dir="$JOBS_DIR/$id"
     [ -d "$dir" ] || die_state "No job $id on this server (jobs are kept 7 days)."
 
+    # Wait here, on the server, while the job runs (checked every 2 seconds).
     state="$(job_state "$id")"
+    while [ "$state" = running ] && [ "$waited" -lt "$wait" ]; do
+        sleep 2; waited=$((waited + 2))
+        state="$(job_state "$id")"
+    done
     [ "$offset" -gt 0 ] || sed 's/^/# /' "$dir/meta" 2>/dev/null || true
     job_output "$id" "$offset"
     echo

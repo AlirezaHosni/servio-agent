@@ -1338,6 +1338,17 @@ out="$(jstatus)"
 [[ "$out" == *"$id  deploy-site.sh"*"finished"* ]] && ok "job-status without an id lists recent jobs" || bad "job list: $out"
 jstatus "x;rm" >/dev/null; [ $? = 2 ] && ok "job-status refuses a bad job id (exit 2)" || bad "bad job id accepted"
 jstatus 20991231-235959-abcdef >/dev/null; [ $? = 3 ] && ok "job-status: unknown job is exit 3" || bad "unknown job"
+jstatus "$id" 0 91 >/dev/null; [ $? = 2 ] && jstatus "$id" 0 x >/dev/null; [ $? = 2 ] && ok "job-status: wait is 0-90 seconds" || bad "wait accepted a bad value"
+s0=$SECONDS; out="$(jstatus "$id" 0 60)"; [ $((SECONDS - s0)) -lt 5 ] && [[ "$out" == *"SERVIO_JOB_STATE=finished"* ]] && ok "job-status wait: a finished job answers at once" || bad "wait finished: $((SECONDS - s0))s"
+rid="20261128-120000-0a0b0c"; mkdir -p "$T/jobs/$rid"; printf 'script=provision-server.sh\n' > "$T/jobs/$rid/meta"; echo "line one" > "$T/jobs/$rid/output.log"
+touch "$T/jobs/$rid/foreground"; sleep 30 & spid=$!; echo "$spid" > "$T/jobs/$rid/pid"
+s0=$SECONDS; out="$(jstatus "$rid" 0 4)"; el=$((SECONDS - s0))
+[ "$el" -ge 4 ] && [ "$el" -lt 12 ] && [[ "$out" == *"line one"* && "$out" == *"SERVIO_JOB_STATE=running"* ]] && ok "job-status wait: waits on the server while the job runs (no sleep on the laptop)" || bad "wait running: ${el}s $out"
+( sleep 2; echo "line two" >> "$T/jobs/$rid/output.log"; echo 0 > "$T/jobs/$rid/exit-code" ) &
+s0=$SECONDS; out="$(jstatus "$rid" 0 30)"; el=$((SECONDS - s0))
+[ "$el" -lt 12 ] && [[ "$out" == *"line two"* && "$out" == *"SERVIO_JOB_STATE=finished"* && "$out" == *"SERVIO_JOB_EXIT=0"* ]] && ok "job-status wait: returns as soon as the job ends, with its last output" || bad "wait ends: ${el}s $out"
+kill "$spid" 2>/dev/null; wait "$spid" 2>/dev/null
+grep -q 'job-status.sh <id> <offset> 60' "$ROOT/skills/server-ops/SKILL.md" && grep -q 'Never put' "$ROOT/skills/server-ops/SKILL.md" && ok "the skill follows jobs with the server-side wait, never sleep" || bad "skill wait text"
 
 echo "== run.sh wraps long scripts as jobs"
 FAKE_SSH=ok fake_run web1 deploy-site.sh shop.example.com main
