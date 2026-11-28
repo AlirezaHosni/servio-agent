@@ -275,7 +275,21 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
       Mode `600`, owner the site user.
 - [ ] Run it again → "nothing changes" (it already works).
 - [ ] Finish the `.env` by hand as the site user (APP_KEY, APP_URL, APP_ENV=production,
-      APP_DEBUG=false, QUEUE_CONNECTION=database).
+      APP_DEBUG=false, QUEUE_CONNECTION=database). Edit it as the site user
+      (`sudo -u s_… -i`, then `nano shop.example.com/shared/.env`) so it stays theirs, mode 600.
+      **APP_KEY**, either way (once; never change it later: it logs everyone out and makes
+      encrypted data unreadable). Claude can't do this: `key:generate` isn't on the artisan
+      allow-list, and the guard blocks `.env`.
+      - **Before the first deploy** (no code needed): as the site user, run
+        `php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"` and paste the result
+        as `APP_KEY=…`. That's what `key:generate` does inside.
+      - **After the first deploy** (like Ploi): as the site user,
+        `cd shop.example.com/current && php artisan key:generate --force && php artisan config:cache`.
+        `--force` because APP_ENV=production asks "are you sure"; the key lands in `shared/.env`
+        (the release's `.env` is a link to it); `config:cache` because the deploy cached the
+        config without a key (or say "Run optimize on shop.example.com"). If that first deploy
+        fails its health check with "No application encryption key", that's the missing key,
+        not a FINDING.
 - [ ] Say: "Fix the permissions of shop.example.com." Dry run counts; real run; PASS checks.
       Make one file root-owned first (`sudo touch …/shared/storage/x; sudo chown root …`) to see
       it fixed.

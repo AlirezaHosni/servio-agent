@@ -33,8 +33,10 @@ main() {
     lock_site "$domain"
 
     # find -printf only prints names and counts, never contents.
+    # ! -type l: a symlink (current, a release's .env and storage links) always shows as 777 and
+    # chmod can't change it; what counts is the folder or file it points to, which is checked itself.
     wrong_owner="$(find "$dir" \( ! -user "$user" -o ! -group "$user" \) -printf '.' 2>/dev/null | wc -c)"
-    world_readable="$(find "$dir" -perm /o+rwx -printf '.' 2>/dev/null | wc -c)"
+    world_readable="$(find "$dir" ! -type l -perm /o+rwx -printf '.' 2>/dev/null | wc -c)"
     env_file="$(site_env "$domain")"
     env_mode="$( [ -f "$env_file" ] && stat -c %a "$env_file" || echo none)"
     echo "Files or folders not owned by $user: $wrong_owner"
@@ -59,7 +61,7 @@ main() {
 
     step "Checking the result"
     wrong_owner="$(find "$dir" \( ! -user "$user" -o ! -group "$user" \) -printf '.' 2>/dev/null | wc -c)"
-    world_readable="$(find "$dir" -perm /o+rwx -printf '.' 2>/dev/null | wc -c)"
+    world_readable="$(find "$dir" ! -type l -perm /o+rwx -printf '.' 2>/dev/null | wc -c)"
     if [ "$wrong_owner" -eq 0 ]; then check_pass "everything belongs to $user"; else check_fail "everything belongs to $user" "$wrong_owner left"; fi
     if [ "$world_readable" -eq 0 ]; then check_pass "nothing open to other users"; else check_fail "nothing open to other users" "$world_readable left"; fi
     for d in "$dir/shared/storage" "$dir/current/bootstrap/cache"; do

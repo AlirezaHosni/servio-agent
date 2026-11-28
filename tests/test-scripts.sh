@@ -1386,6 +1386,18 @@ out="$( (source "$S/lib.sh"; NGINX_PID_FILE="$T/none.pid"; systemctl() { echo re
 [ "$(grep -c '^ *systemctl reload nginx$' "$S/lib.sh" || true)" = 1 ] && ok "lib.sh reloads nginx only inside reload_nginx" || bad "a direct systemctl reload nginx is left in lib.sh"
 ! grep -q "systemctl reload nginx" "$S/delete-site.sh" && ok "delete-site uses reload_nginx" || bad "delete-site reloads directly"
 
+echo "== fix-permissions: symlinks (always 777) aren't counted as open to other users"
+[ "$(grep -c '! -type l -perm /o+rwx' "$S/fix-permissions.sh" || true)" = 2 ] \
+    && ok "both counts (before and after) skip symlinks" || bad "a world-readable count still sees symlinks"
+mkdir -p "$T/fp/releases/r1"; chmod 750 "$T/fp/releases/r1"
+ln -s releases/r1 "$T/fp/current" 2>/dev/null
+if [ -L "$T/fp/current" ]; then
+    n="$(find "$T/fp" ! -type l -perm /o+rwx -printf '.' 2>/dev/null | wc -c)"
+    [ "$n" -eq 0 ] 2>/dev/null && ok "a 750 release plus its current link: 0 open" || bad "symlink counted: $n"
+else
+    echo "skip  fix-permissions symlink count (no symlinks here; runs on Linux CI)"
+fi
+
 echo "== run.sh refuses bad input before any ssh (exit 2)"
 refuse() { FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" "$@" >/dev/null 2>&1; local rc=$?
            [ "$rc" = 2 ] && ok "run.sh refuses: $*" || bad "run.sh should refuse ($rc): $*"; }
