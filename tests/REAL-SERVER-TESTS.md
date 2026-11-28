@@ -254,10 +254,17 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
 - [ ] **nginx http2 syntax:** `grep -n http2 /etc/nginx/sites-enabled/shop.example.com`. 22.04 /
       24.04: `listen 443 ssl http2;`. 26.04: `listen 443 ssl;` + `http2 on;`. `sudo nginx -t`
       has no warnings.
-- [ ] **Behind Cloudflare's proxy** (proxied name, Cloudflare "Always Use HTTPS" ON, no
-      certificate yet): issue a certificate. Pass if: stops with "proxied through Cloudflare …
-      Always Use HTTPS". Turn it off, try again → works. Then set SSL mode Full (strict) and
-      turn Always Use HTTPS back on; the site works through Cloudflare without a loop.
+- [ ] **Behind Cloudflare's proxy, Always Use HTTPS ON** (proxied name, no certificate yet):
+      issue a certificate → **works**. Cloudflare's Always Use HTTPS skips
+      `/.well-known/acme-challenge/`: `curl -sI http://<name>/abc` is a 301 from Cloudflare (no
+      `cf-cache-status` header), `curl -sI http://<name>/.well-known/acme-challenge/x` reaches
+      the server (404 with `cf-cache-status: DYNAMIC`).
+- [ ] **A Cloudflare rule that catches the check path** (optional; another proxied name, no
+      certificate): add a Redirect Rule "all incoming requests → `https://` (301)". Issue a
+      certificate. Pass if: stops with "proxied through Cloudflare … a Redirect Rule …",
+      Let's Encrypt never asked. Delete the rule, try again → works.
+- [ ] Then SSL mode **Full (strict)**: the site works through Cloudflare without a loop
+      (`curl -sI https://<name>/` → 200, `server: cloudflare`).
 
 ## 8. Database and `.env`
 

@@ -110,9 +110,12 @@ main() {
             echo "  this server is:   $(hostname -I)" >&2
             # Proxied through Cloudflare (dns.sh): its addresses, not this server's, are normal.
             if curl -sI --max-time 10 "http://$name/.well-known/acme-challenge/$token" 2>/dev/null | grep -qi '^server: *cloudflare'; then
-                echo "  $name is proxied through Cloudflare. Its 'Always Use HTTPS' setting (or a" >&2
-                echo "  redirect rule) sends Let's Encrypt to https, which has no certificate yet." >&2
-                die_state "Turn 'Always Use HTTPS' off in Cloudflare until the certificate exists (or make the record DNS only: dns.sh <host> set $name --dns-only), then try again."
+                # Cloudflare's own "Always Use HTTPS" skips /.well-known/acme-challenge/ (seen on a
+                # real zone: a 301 everywhere else, the check path passed through). What redirects
+                # it is a rule the user made: a Redirect Rule, a Page Rule or a Worker.
+                echo "  $name is proxied through Cloudflare, and something there (a Redirect Rule, a" >&2
+                echo "  Page Rule or a Worker) doesn't pass /.well-known/acme-challenge/ to this server." >&2
+                die_state "In Cloudflare, exclude /.well-known/acme-challenge/ from that rule, or turn the rule off until the certificate exists (or make the record DNS only: dns.sh <host> set $name --dns-only), then try again."
             fi
             die_state "Add an A record for $name with this server's IP, wait until DNS shows it, then try again (or remove that name: domains.sh)."
         fi

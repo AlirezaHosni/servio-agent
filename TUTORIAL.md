@@ -413,7 +413,7 @@ it run. Remove the deploy key from GitHub afterwards. MySQL databases are not to
 | `Connection refused` right after several connections | the firewall rate-limits SSH (6+ connections in 30 seconds) | wait 30 seconds; for many quick connections, turn on `ControlMaster auto` + `ControlPersist 60s` for that host in `~/.ssh/config` (one connection is reused) |
 | `http://… doesn't reach this server yet` | DNS not pointing here (yet) | fix the A record, wait, try again |
 | The browser shows nothing for a new site, but `curl http://…` gets the page | a `.app`, `.dev` or `.page` domain: browsers force HTTPS for these, and there's no certificate yet | expected; get the certificate (step 7) |
-| `… is proxied through Cloudflare` (SSL) | Cloudflare's "Always Use HTTPS" redirects Let's Encrypt | turn it off until the certificate exists, or `dns.sh … --dns-only` first |
+| `… is proxied through Cloudflare` (SSL) | a Cloudflare rule you made (Redirect Rule, Page Rule, Worker) catches Let's Encrypt's check path. ("Always Use HTTPS" on its own is fine: Cloudflare skips `/.well-known/acme-challenge/`) | exclude `/.well-known/acme-challenge/` from the rule, or `dns.sh … --dns-only` first |
 | Cloudflare: "too many redirects" | SSL mode Flexible | Cloudflare > SSL/TLS > Full (strict) |
 | `servio-agent: … touches a .env file` (denied) | the guard stopped a command touching a secret | expected; do that part yourself |
 | `isn't supported yet` | not Ubuntu 22.04, 24.04 or 26.04 | use a supported server |

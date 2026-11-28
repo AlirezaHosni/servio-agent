@@ -243,8 +243,8 @@ do_set() {
     echo
     if [ "$PROXIED" = true ]; then
         echo "Proxied: visitors reach Cloudflare, which forwards to $host. Next: issue-certificate.sh for $name."
-        echo "If its check says http://$name doesn't reach the server, Cloudflare's 'Always Use HTTPS' is"
-        echo "redirecting Let's Encrypt: turn it off until the certificate exists, or use --dns-only first."
+        echo "If its check says http://$name doesn't reach the server, a Cloudflare rule (Redirect Rule,"
+        echo "Page Rule or Worker) catches /.well-known/acme-challenge/: exclude that path, or use --dns-only first."
     else
         echo "DNS only: $name points straight to $host. Next: issue-certificate.sh for $name."
     fi
