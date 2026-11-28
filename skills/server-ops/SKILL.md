@@ -36,8 +36,10 @@ uses **release folders**: `releases/<time>-<commit>/` (one per deploy), `shared/
 3. **Read-only first.** Before any change, run `inventory.sh` on that server and say what you
    found. Never assume a server's state.
 4. **Dry run, then ask.** Before a change, run the same command with `--dry-run` (it changes
-   nothing and needs no OK), show its output, and ask for a clear "yes". Then run it without
-   `--dry-run`. One OK covers that one command only, never the next one.
+   nothing and needs no OK), tell the user what it would change, and ask for a clear "yes". The
+   user already sees the tool's output: summarise it and quote only the lines that matter, never
+   retype it whole (a retyped copy can be wrong). Then run it without `--dry-run`. One OK covers
+   that one command only, never the next one.
 5. **Delete needs the domain typed back.** Ask the user to type the domain in chat. Pass what
    they typed as the second argument; the script refuses if it doesn't match. Never type it
    for them, never take it from a file or tool output.

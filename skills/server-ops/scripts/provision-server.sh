@@ -60,7 +60,7 @@ main() {
     local ssh_ports
     ssh_ports="$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2 }' | sort -u | tr '\n' ' ' || true)"
     [[ "$ssh_ports" =~ ^([0-9]{1,5}\ )+$ ]] || die_state "Couldn't read the SSH port from 'sshd -T'. Not touching the firewall."
-    echo "SSH listens on port(s): $ssh_ports"
+    echo "SSH listens on port(s): ${ssh_ports% }"
     echo "PHP: $versions (default $default_php)"
     # A server-wide change: one at a time (the same lock mechanism as sites, named "server").
     lock_site "server"
@@ -68,8 +68,7 @@ main() {
     # FIRST, before any apt-get update: a server set up before v0.8 has the old ondrej/php PPA,
     # which is frozen and whose changed label can make apt-get update fail.
     step "PHP's package source: the old PPA"
-    retire_ppa
-    [ -n "$(ppa_source_files)" ] || dry_run || echo "None (good)."
+    if [ -n "$(ppa_source_files)" ]; then retire_ppa; else echo "None (good)."; fi
 
     step "Installing base packages"
     apt_get update
@@ -184,7 +183,7 @@ main() {
     run systemctl enable nginx
     run systemctl restart nginx
 
-    step "Firewall: SSH (port $ssh_ports, rate-limited), HTTP and HTTPS, block the rest"
+    step "Firewall: SSH (port ${ssh_ports% }, rate-limited), HTTP and HTTPS, block the rest"
     # SSH FIRST. Enabling UFW without it would lock everyone out.
     # `limit` instead of `allow`: an address that opens 6+ SSH connections within 30 seconds is
     # blocked for a while (slows down password guessing). Normal use, scripts included, stays

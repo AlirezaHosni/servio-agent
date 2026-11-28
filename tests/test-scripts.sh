@@ -1240,7 +1240,7 @@ out="$( (source "$S/lib.sh"; APT_SOURCES_DIR="$AP/src"; APT_BACKUP_DIR="$AP/bak"
 [ ! -e "$AP/src/ondrej-ubuntu-php-noble.list" ] && [ ! -e "$AP/src/ondrej-ubuntu-php-noble.sources" ] && [ -f "$AP/src/php.list" ] && [ -f "$AP/src/nodesource.list" ] \
     && [ "$(ls "$AP/bak" | grep -c ondrej)" = 2 ] && ok "retire PPA: its files move to /var/backups (undo by hand); other sources stay" || bad "retire: $out / $(ls "$AP/src" "$AP/bak")"
 p="$S/provision-server.sh"
-[ "$(grep -n 'retire_ppa$' "$p" | cut -d: -f1)" -lt "$(grep -n 'apt_get update' "$p" | head -n 1 | cut -d: -f1)" ] \
+[ "$(grep -n 'then retire_ppa;' "$p" | cut -d: -f1)" -lt "$(grep -n 'apt_get update' "$p" | head -n 1 | cut -d: -f1)" ] \
     && ok "provision retires the PPA BEFORE the first apt-get update (its label can make update fail)" || bad "retire order"
 ! grep -qE 'add-apt-repository|software-properties-common' "$p" && ok "provision no longer adds any PPA" || bad "PPA still added"
 KB="$T/kb"; mkdir -p "$KB"
