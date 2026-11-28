@@ -32,7 +32,10 @@ uses **release folders**: `releases/<time>-<commit>/` (one per deploy), `shared/
    Don't write your own `ssh … 'apt install …'`, `rm -rf`, nginx edits or certbot commands. If
    no script fits, say so and stop: the user does it by hand or we add a script.
 2. **Declare the scope first.** Say which server and which site the task is about. Anything
-   outside it (another site, another server, a server-wide change) needs its own OK.
+   outside it (another site, another server, a server-wide change) needs its own OK. Keep every
+   part of the request: before a dry run, check its arguments against what the user asked
+   (every version, every option such as `mysql` or `redis`); if you leave a part out, say
+   which and why.
 3. **Read-only first.** Before any change, run `inventory.sh` on that server and say what you
    found. Never assume a server's state.
 4. **Dry run, then ask.** Before a change, run the same command with `--dry-run` (it changes
