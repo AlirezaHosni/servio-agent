@@ -37,6 +37,8 @@ Write `web1` for your server's alias and `shop.example.com` for your test domain
 - [ ] A test domain or subdomains you control, e.g. `shop.example.com`, `shop2.example.com`,
       `www.shop.example.com`, `alias.example.com`.
 - [ ] Optional but recommended: the domain's DNS on **Cloudflare** (for section 6).
+- A `.app`, `.dev` or `.page` domain works, but browsers force HTTPS for these endings (HSTS
+  preload), so until section 7 check the HTTP steps with `curl`, not a browser.
 
 ### 0.3 A test Laravel project (in a GitHub repo you can delete later)
 Create it with `composer create-project laravel/laravel servio-test-app`, then let Claude build
@@ -205,7 +207,8 @@ On a fresh 22.04 or 24.04 server (not provisioned yet):
 
 ## 5. Point DNS by hand (if you don't use Cloudflare)
 - [ ] An A record for `shop.example.com` (and the other test names) → the server's IP.
-- [ ] `curl http://shop.example.com/` → the placeholder page.
+- [ ] `curl http://shop.example.com/` → the placeholder page. (A browser shows nothing for a
+      `.app`, `.dev` or `.page` domain until section 7: it forces HTTPS. That's expected.)
 
 ## 6. Cloudflare DNS (v0.7)
 

@@ -160,6 +160,12 @@ Now point the domain at the server: in your DNS, an **A record** for `shop.examp
 the server's IP. Visiting `http://shop.example.com` shows a "This site is set up" page once DNS
 has updated.
 
+> **A `.app`, `.dev` or `.page` domain shows nothing in a browser until step 7 (HTTPS).**
+> These endings are on the browsers' built-in HSTS preload list: Chrome, Firefox, Edge and
+> Safari always switch them to `https://`, with no way past it, and the site has no certificate
+> yet. It isn't broken: `curl http://shop.example.app/` (`curl.exe` in PowerShell) shows the
+> page. Let's Encrypt still works, because certbot's check uses plain HTTP and isn't a browser.
+
 ### DNS on Cloudflare?
 
 Claude can make the records for you. Once, create an API token in Cloudflare (My Profile, API
@@ -406,6 +412,7 @@ it run. Remove the deploy key from GitHub afterwards. MySQL databases are not to
 | Laravel: `Permission denied` on `storage/logs` or `bootstrap/cache` | a file was created by another user (often root, via `sudo`) | ask Claude to "fix permissions for <domain>" |
 | `Connection refused` right after several connections | the firewall rate-limits SSH (6+ connections in 30 seconds) | wait 30 seconds; for many quick connections, turn on `ControlMaster auto` + `ControlPersist 60s` for that host in `~/.ssh/config` (one connection is reused) |
 | `http://… doesn't reach this server yet` | DNS not pointing here (yet) | fix the A record, wait, try again |
+| The browser shows nothing for a new site, but `curl http://…` gets the page | a `.app`, `.dev` or `.page` domain: browsers force HTTPS for these, and there's no certificate yet | expected; get the certificate (step 7) |
 | `… is proxied through Cloudflare` (SSL) | Cloudflare's "Always Use HTTPS" redirects Let's Encrypt | turn it off until the certificate exists, or `dns.sh … --dns-only` first |
 | Cloudflare: "too many redirects" | SSL mode Flexible | Cloudflare > SSL/TLS > Full (strict) |
 | `servio-agent: … touches a .env file` (denied) | the guard stopped a command touching a secret | expected; do that part yourself |
