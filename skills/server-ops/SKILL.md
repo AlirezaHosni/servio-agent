@@ -267,7 +267,12 @@ says what's missing.
    `run.sh <host> workers.sh <domain> queue emails,high,default 2 --dry-run` (queues as a
    comma list, processes 1-8; start with 1-2 on a small server), `... horizon --dry-run`,
    `... scheduler --dry-run`, `... reverb --dry-run`. It shows the Supervisor program or cron
-   line it would write.
+   line it would write. `reverb` also gives the site its own port (8080 up) and adds an nginx
+   location: browsers connect to `wss://<domain>/app/<key>`. Tell the user the app's settings
+   that go with it, for them to put in `.env` (never write them): `REVERB_HOST=127.0.0.1`,
+   `REVERB_PORT=<the port>`, `REVERB_SCHEME=http` (the app reaches Reverb directly), and for
+   the browser `VITE_REVERB_HOST=<domain>`, `VITE_REVERB_PORT=443`, `VITE_REVERB_SCHEME=https`
+   (then a deploy, so the front end is built with them).
 2. OK in chat, then without `--dry-run`. It reports whether every process is RUNNING.
 3. Changing queues or processes: run `queue` again with the new values. Removing:
    `workers.sh <domain> remove queue|horizon|reverb|scheduler`.

@@ -346,10 +346,17 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
 - [ ] Deploy a change to the job's text → after the deploy, new jobs use the new code
       (queue:restart worked).
 - [ ] "Set up the scheduler for shop.example.com." → `/etc/cron.d/servio-<user>`; within 2
-      minutes `schedule.log` grows (runs as the site user).
+      minutes `schedule.log` grows (runs as the site user). Two logs, both in
+      `shared/storage/logs/`: `schedule.log` is the test app's own (its heartbeat writes the
+      time), `scheduler.log` is the cron's output (`schedule:run`'s "Running …" lines).
 - [ ] Horizon (if the project has it, with `QUEUE_CONNECTION=redis`): "Set up Horizon" → RUNNING,
       the Horizon dashboard shows jobs.
-- [ ] Reverb (optional): "Set up Reverb".
+- [ ] Reverb (optional): "Set up Reverb". Pass if: Supervisor runs `reverb:start` on
+      `127.0.0.1:<port>` (`sudo ss -ltnp | grep <port>`: not `0.0.0.0`); the site's nginx config
+      has `# servio-reverb: <port>` and a `location ~ ^/app/...` with `proxy_pass` to it; after
+      the `.env` settings (tutorial, "Reverb") and a deploy, the browser's dev tools (Network,
+      WS) show a `wss://<domain>/app/<key>` connection with status **101**, and a broadcast
+      event reaches the page. A second site with Reverb gets the next port (8081).
 - [ ] "Remove the worker" → gone, Supervisor updated.
 - [ ] Project check again: queue workers and scheduler now PASS.
 - [ ] **Artisan:** "Run the migrations on shop.example.com" → dry run shows `migrate:status`,

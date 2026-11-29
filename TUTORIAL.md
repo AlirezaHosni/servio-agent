@@ -238,6 +238,20 @@ OK. They run as the site's user, restart by themselves after every deploy, and l
 `shared/storage/logs/`. "Run the migrations" or "clear the caches" work the same way, from a
 fixed list of artisan commands.
 
+**Reverb (websockets):** "Set up Reverb for shop.example.com" runs Reverb on a port of the
+site's own (8080, 8081, ... on `127.0.0.1` only) and tells nginx to pass browsers' websockets
+on `wss://shop.example.com/app/<key>` to it. No extra DNS or certificate. Put these in
+`shared/.env` yourself, then deploy (the front end is built with the `VITE_` ones):
+
+```
+REVERB_HOST=127.0.0.1          # the app talks to Reverb directly, on the server
+REVERB_PORT=8080               # the port Claude reports for this site
+REVERB_SCHEME=http
+VITE_REVERB_HOST=shop.example.com   # the browser goes through nginx and HTTPS
+VITE_REVERB_PORT=443
+VITE_REVERB_SCHEME=https
+```
+
 ### Something broke after a deploy?
 
 > Roll back shop.example.com.

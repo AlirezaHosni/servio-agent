@@ -10,8 +10,9 @@
 #   queue      Supervisor runs `queue:work --queue=<queues>` (comma list, default "default"),
 #              <processes> copies (1-8, default 1). Run again to change queues or processes
 #   horizon    Supervisor runs `horizon` (it manages its own queue processes)
-#   reverb     Supervisor runs `reverb:start` on 127.0.0.1:8080 (nginx proxying of the
-#              websocket isn't set up yet: a person adds that location for now)
+#   reverb     Supervisor runs `reverb:start` on 127.0.0.1:<port> (one port per site, from
+#              8080 up, kept in the site's nginx config), and nginx passes browsers' websockets
+#              on wss://<domain>/app/<key> to it. Removing it takes the nginx part out again
 #   scheduler  a cron line runs `schedule:run` every minute (+ log rotation for its log)
 #   remove     stops it and removes its config
 #
@@ -67,11 +68,12 @@ main() {
         require_cmd supervisorctl "Supervisor isn't installed: run provision-server.sh again."
         step "Supervisor program $(site_user "$domain")-$kind"
         require_managed_or_absent "$(worker_conf "$domain" "$kind")"
+        [ "$kind" != "reverb" ] || SITE_REVERB_PORT="$(reverb_port_for "$domain")"
         worker_program "$domain" "$SITE_PHP" "$kind" "$queues" "$procs" | write_file "$(worker_conf "$domain" "$kind")" 644 root:root
         # reread: load changed configs; update: start new programs, restart changed ones, stop removed ones.
         run supervisorctl reread
         run supervisorctl update
-        [ "$kind" != "reverb" ] || echo "Note: Reverb listens on 127.0.0.1:8080; nginx doesn't proxy websockets to it yet."
+        [ "$kind" != "reverb" ] || reverb_nginx "$domain"
     fi
 
     if dry_run; then
@@ -108,6 +110,18 @@ remove_part() {
     # update stops a program whose config is gone (a worker finishes its job first: stopwaitsecs).
     run supervisorctl reread
     run supervisorctl update
+    if [ "$kind" = "reverb" ] && [ -n "$SITE_REVERB_PORT" ]; then SITE_REVERB_PORT=""; reverb_nginx "$domain"; fi
+}
+
+# reverb_nginx <domain>: re-render the site's nginx config with (or without) the /app/<key>
+# websocket location, test it, reload. Everything else in it (names, HTTPS, suspended) is kept.
+reverb_nginx() {
+    local domain="$1" new_config
+    step "nginx: $([ -n "$SITE_REVERB_PORT" ] && echo "websockets on /app/<key> -> 127.0.0.1:$SITE_REVERB_PORT" || echo "removing the Reverb websocket location")"
+    new_config="$(mktemp)"
+    add_exit_hook "rm -f '$new_config'"
+    nginx_current_config "$domain" "$SITE_ROOT" "$SITE_PHP" > "$new_config"
+    apply_nginx_config "$domain" "$new_config"
 }
 
 check_result() {

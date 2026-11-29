@@ -732,6 +732,31 @@ ok "worker program: site user, current release, site PHP, queues, 3 processes, s
 conf="$(wk worker_program shop.example.com 8.3 horizon x 5)"
 [[ "$conf" == *"artisan horizon"* && "$conf" == *"numprocs=1"* && "$conf" == *"stopwaitsecs=3600"* ]] && ok "horizon: one process, waits for running jobs" || bad "horizon: $conf"
 conf="$(wk worker_program shop.example.com 8.4 reverb)"; [[ "$conf" == *"reverb:start --host=127.0.0.1 --port=8080"* ]] && ok "reverb: only on 127.0.0.1" || bad "reverb: $conf"
+conf="$( (source "$S/lib.sh"; SITE_REVERB_PORT=8082; worker_program shop.example.com 8.4 reverb) 2>&1)"
+[[ "$conf" == *"--port=8082"* ]] && ok "reverb: the site's own port" || bad "reverb port: $conf"
+# nginx: /app/<key> goes to the site's Reverb, nothing else; the port is kept in the config.
+conf="$( (source "$S/lib.sh"; SITE_REVERB_PORT=8081; nginx_http_config shop.example.com /x/current/public 8.4) 2>&1)"
+[[ "$conf" == *"# servio-reverb: 8081"* && "$conf" == *'location ~ ^/app/[A-Za-z0-9_-]+$ {'* && "$conf" == *"proxy_pass http://127.0.0.1:8081;"* \
+   && "$conf" == *'proxy_set_header Upgrade $http_upgrade;'* && "$conf" == *'proxy_set_header Connection "Upgrade";'* && "$conf" != *"/apps"* ]] \
+    && ok "nginx: websockets on /app/<key> go to the site's Reverb port; /apps stays local" || bad "reverb nginx: $conf"
+conf="$( (source "$S/lib.sh"; LETSENCRYPT_DIR=/etc/letsencrypt; SITE_REVERB_PORT=8081; nginx_https_config shop.example.com /x/current/public 8.4) 2>&1)"
+[ "$(grep -c 'proxy_pass http://127.0.0.1:8081;' <<< "$conf")" = 1 ] && ok "https: the websocket location is in the 443 block only (port 80 redirects)" || bad "reverb https: $conf"
+conf="$( (source "$S/lib.sh"; nginx_http_config shop.example.com /x/current/public 8.4) 2>&1)"
+[[ "$conf" != *"servio-reverb"* && "$conf" != *"proxy_pass"* ]] && ok "nginx: no Reverb, no websocket location" || bad "no reverb: $conf"
+conf="$( (source "$S/lib.sh"; SITE_REVERB_PORT=8081; SITE_SUSPENDED=1; nginx_http_config shop.example.com /x/current/public 8.4) 2>&1)"
+[[ "$conf" == *"# servio-reverb: 8081"* && "$conf" != *"proxy_pass"* ]] && ok "suspended: no websockets, but the port is remembered" || bad "reverb suspended: $conf"
+# Ports: keep the site's own, else the first one no other site has.
+RV="$T/rv"; mkdir -p "$RV/ngx/sites-available" "$RV/sv"
+printf '# servio-reverb: 8080\n' > "$RV/ngx/sites-available/a.example.com"
+echo "command=php artisan reverb:start --host=127.0.0.1 --port=8081" > "$RV/sv/s_bexamplecom_x-reverb.conf"
+rp() { (source "$S/lib.sh"; NGINX_DIR="$RV/ngx"; SUPERVISOR_DIR="$RV/sv"; ss() { echo "LISTEN 0 511 127.0.0.1:8082 0.0.0.0:*"; }; "$@") 2>&1; }
+[ "$(rp reverb_port_for shop.example.com)" = 8083 ] && ok "reverb port: skips ports other sites have and ones in use" || bad "port pick: $(rp reverb_port_for shop.example.com)"
+[ "$( (source "$S/lib.sh"; SITE_REVERB_PORT=8090; reverb_port_for shop.example.com) )" = 8090 ] && ok "reverb port: the site's remembered port is kept" || bad "port keep"
+u2="$(lay site_user shop.example.com)"; echo "command=php artisan reverb:start --host=127.0.0.1 --port=8080" > "$RV/sv/$u2-reverb.conf"
+[ "$(rp reverb_port_for shop.example.com)" = 8080 ] && ok "reverb port: a site set up before ports were remembered keeps its 8080" || bad "port old: $(rp reverb_port_for shop.example.com)"
+printf '# Managed by Servio.\n# servio-reverb: 80\n' > "$RV/ngx/sites-available/shop.example.com"
+out="$( (source "$S/lib.sh"; NGINX_DIR="$RV/ngx"; read_site_meta shop.example.com; echo "p=[$SITE_REVERB_PORT]") 2>&1)"
+[ "$out" = "p=[]" ] && ok "read_site_meta ignores a Reverb port outside 8080-8179" || bad "port odd: $out"
 cron="$(wk scheduler_cron shop.example.com 8.4)"
 [[ "$cron" == *"* * * * * $u cd /home/$u/shop.example.com/current && /usr/bin/php8.4 artisan schedule:run >> /home/$u/shop.example.com/shared/storage/logs/scheduler.log 2>&1"* ]] \
     && ok "scheduler: a cron.d line every minute, as the site user, logged" || bad "cron: $cron"

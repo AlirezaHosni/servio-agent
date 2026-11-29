@@ -572,10 +572,32 @@ nginx_site_block() {
     location ~ /\.(?!well-known).* {
         deny all;
     }
-
+$(nginx_reverb_block)
     access_log /var/log/nginx/$1-access.log servio_timed;
     error_log  /var/log/nginx/$1-error.log;
 
+NGINX
+}
+
+# nginx_reverb_block: when the site runs Reverb (SITE_REVERB_PORT), browsers' websockets on
+# /app/<key> (the Pusher protocol's path) go to it. Only that path: Reverb's HTTP API (/apps/...)
+# stays on 127.0.0.1, where the app reaches it directly. A regex location wins over
+# "location /", so a Laravel route that is exactly /app/<one word> goes to Reverb (rare).
+nginx_reverb_block() {
+    [ -n "$SITE_REVERB_PORT" ] || return 0
+    cat <<NGINX
+
+    # Laravel Reverb (workers.sh reverb): websockets on /app/<key> -> 127.0.0.1:$SITE_REVERB_PORT.
+    location ~ ^/app/[A-Za-z0-9_-]+\$ {
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "Upgrade";
+        proxy_read_timeout 120s;
+        proxy_pass http://127.0.0.1:$SITE_REVERB_PORT;
+    }
 NGINX
 }
 
@@ -585,15 +607,18 @@ NGINX
 #   # servio-aliases: shop.example.org shop2.example.com   more names, served the same (item 14)
 #   # servio-www: www.shop.example.com                     redirected (301) to the main domain
 #   # servio-suspended: yes                                every request gets a 503 page (item 77)
+#   # servio-reverb: 8080                                  Reverb's port; /app/<key> is proxied to it
 # ---------------------------------------------------------------------------------------------
-SITE_ALIASES="" SITE_WWW="" SITE_SUSPENDED=0
+SITE_ALIASES="" SITE_WWW="" SITE_SUSPENDED=0 SITE_REVERB_PORT=""
+# Reverb: one port per site, from this range, remembered in the site's nginx config.
+REVERB_PORT_FIRST=8080 REVERB_PORT_LAST=8179
 SUSPENDED_ROOT="/var/www/servio-suspended"
 DOMAIN_PATTERN='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
 
-# read_site_meta <domain>: set the three globals from the site's config (empty if none).
+# read_site_meta <domain>: set the four globals from the site's config (empty if none).
 read_site_meta() {
     local file name line aliases=""
-    SITE_ALIASES="" SITE_WWW="" SITE_SUSPENDED=0
+    SITE_ALIASES="" SITE_WWW="" SITE_SUSPENDED=0 SITE_REVERB_PORT=""
     file="$(nginx_available "$1")"
     [ -f "$file" ] || return 0
     line="$(sed -n 's/^# servio-aliases: //p' "$file" | head -n 1)"
@@ -604,6 +629,10 @@ read_site_meta() {
     line="$(sed -n 's/^# servio-www: //p' "$file" | head -n 1)"
     [ "$line" = "www.$1" ] && SITE_WWW="$line"
     grep -qx '# servio-suspended: yes' "$file" && SITE_SUSPENDED=1
+    line="$(sed -n 's/^# servio-reverb: //p' "$file" | head -n 1)"
+    if [[ "$line" =~ ^[0-9]{4,5}$ ]] && [ "$line" -ge "$REVERB_PORT_FIRST" ] && [ "$line" -le "$REVERB_PORT_LAST" ]; then
+        SITE_REVERB_PORT="$line"
+    fi
     return 0
 }
 
@@ -611,6 +640,7 @@ nginx_meta_lines() {
     [ -z "$SITE_ALIASES" ] || echo "# servio-aliases: $SITE_ALIASES"
     [ -z "$SITE_WWW" ] || echo "# servio-www: $SITE_WWW"
     [ "$SITE_SUSPENDED" -eq 0 ] || echo "# servio-suspended: yes"
+    [ -z "$SITE_REVERB_PORT" ] || echo "# servio-reverb: $SITE_REVERB_PORT"
     return 0
 }
 
@@ -1380,6 +1410,26 @@ LOGROTATE_DIR="/etc/logrotate.d"
 WORKER_KINDS="worker horizon reverb"
 MAX_PROCESSES=8
 
+# reverb_port_for <domain>: the site's Reverb port. The one it has (its nginx config, or its
+# Reverb program from before ports were remembered), else the first port in the range that no
+# other site has and nothing listens on.
+reverb_port_for() {
+    local domain="$1" conf port used=""
+    [ -z "$SITE_REVERB_PORT" ] || { echo "$SITE_REVERB_PORT"; return 0; }
+    conf="$(worker_conf "$domain" reverb)"
+    port="$(grep -oE -- '--port=[0-9]{4,5}' "$conf" 2>/dev/null | head -n 1 | cut -d= -f2 || true)"
+    if [ -n "$port" ] && [ "$port" -ge "$REVERB_PORT_FIRST" ] && [ "$port" -le "$REVERB_PORT_LAST" ]; then
+        echo "$port"; return 0
+    fi
+    used="$( { cat "$NGINX_DIR"/sites-available/* 2>/dev/null | sed -n 's/^# servio-reverb: //p'
+               cat "$SUPERVISOR_DIR"/*-reverb.conf 2>/dev/null | grep -oE -- '--port=[0-9]+' | cut -d= -f2
+               ss -Hltn 2>/dev/null | awk '{print $4}' | grep -oE '[0-9]+$'; } | sort -u || true)"
+    for port in $(seq "$REVERB_PORT_FIRST" "$REVERB_PORT_LAST"); do
+        printf '%s\n' "$used" | grep -qx "$port" || { echo "$port"; return 0; }
+    done
+    die_state "No free Reverb port between $REVERB_PORT_FIRST and $REVERB_PORT_LAST."
+}
+
 worker_conf()    { echo "$SUPERVISOR_DIR/$(site_user "$1")-$2.conf"; }
 scheduler_file() { echo "$CRON_DIR/servio-$(site_user "$1")"; }     # cron.d names: no dots
 logrotate_file() { echo "$LOGROTATE_DIR/servio-$(site_user "$1")"; }
@@ -1394,7 +1444,7 @@ worker_program() {
         worker)  command="/usr/bin/php$php $cur/artisan queue:work --queue=$queues --sleep=3 --tries=3 --max-time=3600" ;;
         # Horizon finishes running jobs before it stops: give it time.
         horizon) command="/usr/bin/php$php $cur/artisan horizon"; procs=1; stopwait=3600 ;;
-        reverb)  command="/usr/bin/php$php $cur/artisan reverb:start --host=127.0.0.1 --port=8080"; procs=1 ;;
+        reverb)  command="/usr/bin/php$php $cur/artisan reverb:start --host=127.0.0.1 --port=${SITE_REVERB_PORT:-$REVERB_PORT_FIRST}"; procs=1 ;;
         *) die "worker_program: unknown kind $kind" ;;
     esac
     cat <<CONF
