@@ -380,6 +380,10 @@ pool_socket() { echo "/run/php/php$2-fpm-$(site_user "$1").sock"; }
 nginx_available() { echo "$NGINX_DIR/sites-available/$1"; }
 nginx_enabled() { echo "$NGINX_DIR/sites-enabled/$1"; }
 certificate_path() { echo "$LETSENCRYPT_DIR/live/$1/fullchain.pem"; }
+# certificate_names_in <pem>: the names a certificate covers (its subjectAltName), one per line.
+certificate_names_in() {
+    openssl x509 -noout -text -in "$1" 2>/dev/null | grep -oE 'DNS:[A-Za-z0-9.*-]+' | cut -d: -f2 | sort -u
+}
 
 # ---------------------------------------------------------------------------------------------
 # Release folders (v0.5, item 15). A site's folder:

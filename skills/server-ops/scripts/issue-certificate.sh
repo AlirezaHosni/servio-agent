@@ -63,7 +63,14 @@ main() {
             echo "[dry-run] would install certbot and turn on its renewal timer"
         fi
         if [ -f "$live/fullchain.pem" ]; then
-            echo "  a certificate exists already (certbot keeps it unless it expires within 30 days)"
+            local have missing=""
+            have="$(certificate_names_in "$live/fullchain.pem")"
+            for name in $names; do printf '%s\n' "$have" | grep -qx "$name" || missing="$missing $name"; done
+            if [ -n "$missing" ]; then
+                echo "[dry-run] would EXTEND the certificate to cover:$missing (it has: $(echo $have))"
+            else
+                echo "  a certificate for every name exists already ($(echo $have)): kept unless it expires within 30 days"
+            fi
         else
             echo "[dry-run] would ask Let's Encrypt for a certificate for $domain"
         fi
@@ -155,6 +162,22 @@ main() {
     else
         check_fail "http://$domain redirects to https" "status $SITE_STATUS"
     fi
+    # Every other name too (www, extra domains): that's usually the name the user just added.
+    local have
+    have="$(certificate_names_in "$live/fullchain.pem")"
+    for name in $names; do
+        [ "$name" != "$domain" ] || continue
+        if ! printf '%s\n' "$have" | grep -qx "$name"; then
+            check_fail "the certificate covers $name" "it has: $(echo $have)"
+            continue
+        fi
+        site_status "$name" https
+        if [ "$SITE_STATUS" != "000" ] && [ "$SITE_STATUS" -lt 500 ]; then
+            check_pass "https://$name answers with a valid certificate" "status $SITE_STATUS$([ "$name" = "$SITE_WWW" ] && echo ', redirects to the main domain')"
+        else
+            check_fail "https://$name answers with a valid certificate" "status $SITE_STATUS"
+        fi
+    done
     check_summary || die "The certificate was issued but HTTPS doesn't work as expected (see above)."
 
     expires="$(date -u -d "$(openssl x509 -enddate -noout -in "$live/fullchain.pem" | cut -d= -f2)" +%Y-%m-%dT%H:%M:%SZ)"

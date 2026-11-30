@@ -1214,6 +1214,20 @@ out="$( (source "$S/lib.sh"; chown() { :; }; NGINX_DIR="$T/ngx"; mkdir -p "$NGIN
     && ok "nginx trusts CF-Connecting-IP from Cloudflare's ranges only; written once (no change = no backup)" || bad "realip: $out"
 grep -q 'ensure_cloudflare_realip' "$S/provision-server.sh" && grep -A3 '^apply_nginx_config()' "$S/lib.sh" | grep -q . && grep -q '^    ensure_cloudflare_realip$' "$S/lib.sh" \
     && ok "the real-IP config is written by provision and before every site's nginx change" || bad "realip wiring"
+# FINDING 15: the names a certificate covers (the dry run says EXTEND when one is missing; the
+# result checks every name, not only the main domain).
+if command -v openssl >/dev/null 2>&1; then
+    ( cd "$T" && MSYS2_ARG_CONV_EXCL='/CN' openssl req -x509 -newkey rsa:2048 -nodes -keyout cert.key -out cert.pem -days 1 \
+        -subj "/CN=shop.example.com" -addext "subjectAltName=DNS:shop.example.com,DNS:www.shop.example.com" >/dev/null 2>&1 )
+    out="$( (source "$S/lib.sh"; certificate_names_in "$T/cert.pem") | tr '\n' ' ')"
+    [ "$out" = "shop.example.com www.shop.example.com " ] && ok "certificate_names_in: the names a certificate covers" || bad "cert names: $out"
+    rm -f "$T/cert.key" "$T/cert.pem"
+else
+    echo "skip  certificate_names_in (no openssl here)"
+fi
+grep -q 'would EXTEND the certificate to cover' "$S/issue-certificate.sh" && ok "issue-certificate dry run: says when the certificate would be extended" || bad "ic dry extend"
+grep -q 'check_pass "https://$name answers with a valid certificate"' "$S/issue-certificate.sh" && grep -q 'check_fail "the certificate covers $name"' "$S/issue-certificate.sh" \
+    && ok "issue-certificate: every name (www, extra domains) is checked after issuing, not only the main one" || bad "ic every name"
 grep -q "server: \*cloudflare" "$S/issue-certificate.sh" && ok "issue-certificate: a check failing through Cloudflare's proxy says why (Always Use HTTPS)" || bad "ic cloudflare hint"
 
 CF="$T/cf"; mkdir -p "$CF/bin" "$CF/scripts"; cp "$S/dns.sh" "$CF/scripts/"
