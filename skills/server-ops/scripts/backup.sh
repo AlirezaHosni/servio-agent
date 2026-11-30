@@ -10,6 +10,7 @@
 # Encrypted ON THE SERVER with age, for the public keys in ~/ServioBackups/recipients.txt (one
 # `age1…` per line: yours, and a teammate's if they should be able to open it too). Only a
 # private key opens a backup; it never leaves its laptop. Set up once:
+#     mkdir -p ~/.config/servio ~/ServioBackups
 #     age-keygen -o ~/.config/servio/age-key.txt        # your private key: keep it safe
 #     age-keygen -y ~/.config/servio/age-key.txt >> ~/ServioBackups/recipients.txt
 #
@@ -78,7 +79,8 @@ host="${1:-}" domain="${2:-}" kind="${3:-}"
 
 [ -f "$RECIPIENTS_FILE" ] || {
     echo "No $RECIPIENTS_FILE: backups are encrypted for the age public keys listed there. Set up once:" >&2
-    echo "  age-keygen -o ~/.config/servio/age-key.txt && age-keygen -y ~/.config/servio/age-key.txt >> $RECIPIENTS_FILE" >&2
+    echo "  mkdir -p ~/.config/servio \"$BASE\" && age-keygen -o ~/.config/servio/age-key.txt && age-keygen -y ~/.config/servio/age-key.txt >> \"$RECIPIENTS_FILE\"" >&2
+    echo "  (already have a key in ~/.config/servio/age-key.txt? Skip the -o part: it would refuse to overwrite it.)" >&2
     exit 3
 }
 recipients=()

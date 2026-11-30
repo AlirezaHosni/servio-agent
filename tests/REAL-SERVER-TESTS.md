@@ -443,8 +443,10 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
 
 ## 15. Backups and restore
 
-Setup (laptop): `age-keygen -o ~/.config/servio/age-key.txt`, then
-`age-keygen -y ~/.config/servio/age-key.txt >> ~/ServioBackups/recipients.txt`.
+Setup (laptop, once): `mkdir -p ~/.config/servio ~/ServioBackups`, then
+`age-keygen -o ~/.config/servio/age-key.txt`, then
+`age-keygen -y ~/.config/servio/age-key.txt >> ~/ServioBackups/recipients.txt` (without the
+`mkdir`: "No such file or directory"). `cat ~/ServioBackups/recipients.txt` → one `age1…` line.
 
 - [ ] "Back up the database of shop.example.com." → a file in
       `~/ServioBackups/web1/shop.example.com/…-db-<time>.sql.gz.age`. Nothing readable on the
