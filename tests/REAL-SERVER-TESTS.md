@@ -459,8 +459,21 @@ Setup (laptop, once): `mkdir -p ~/.config/servio ~/ServioBackups`, then
 - [ ] **Retention:** make copies of a backup file with older dates in the name (8 days, 3 weeks,
       2 months back) and take a new backup. Pass if: 7 daily, 4 weekly, 3 monthly kept, the rest
       deleted.
-- [ ] Two people: add a second public key to `recipients.txt`, back up → both private keys can
-      decrypt.
+- [ ] **Two people:** a pretend teammate's key, in its OWN file (`age-keygen -o` refuses to
+      overwrite yours: "The file exists", which is right: overwriting it would lock you out of
+      every backup made for it):
+      1. `age-keygen -o ~/.config/servio/age-key-teammate.txt` (a real teammate runs this on their
+         laptop and sends only the `age1…` line)
+      2. `age-keygen -y ~/.config/servio/age-key-teammate.txt >> ~/ServioBackups/recipients.txt`;
+         `cat` it → two `age1…` lines
+      3. "Back up the database of shop.example.com" → "encrypted for **2** key(s)"
+      4. `f=$(ls -t ~/ServioBackups/web1/shop.example.com/*-db-*.age | head -1)`, then
+         `age -d -i ~/.config/servio/age-key.txt "$f" | gunzip | head -3` and the same with
+         `age-key-teammate.txt`
+      Pass if: both print the start of the SQL dump. An OLDER backup (made before step 2) with
+      the teammate's key → `no identity matched any of the recipients` (only new backups include
+      a new key). Afterwards: delete the teammate's line from `recipients.txt` and the
+      `age-key-teammate.txt` file, or every future backup keeps including that key.
 - [ ] **Restore into a new database:** add rows, then "Restore yesterday's backup of
       shop.example.com" → Claude suggests `new` first → database `<db>_restored_<time>` exists,
       the live one unchanged.
