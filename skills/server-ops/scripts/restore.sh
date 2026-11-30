@@ -29,7 +29,12 @@ usage() { echo "Usage: bash restore.sh <host> <domain> <backup-file> new|live <t
 [[ "$host" =~ $HOST_RE ]] && [[ "$domain" =~ $DOMAIN_RE ]] && [[ "$mode" =~ ^(new|live)$ ]] || usage
 [ -n "$file" ] && [ -n "$typed" ] || usage
 [ "$typed" = "$domain" ] || { echo "The typed domain '$typed' doesn't match $domain. Nothing was restored." >&2; exit 4; }
-[ -f "$file" ] || { echo "No backup file $file (bash backup.sh list $host $domain)." >&2; exit 2; }
+# The file as given (a full path), as `backup.sh list` prints it (servio1/<domain>/<name>, under
+# ~/ServioBackups), or just its name (looked up in ~/ServioBackups/<host>/<domain>/).
+BACKUP_BASE="${SERVIO_BACKUP_DIR:-$HOME/ServioBackups}"
+if [ ! -f "$file" ] && [ -f "$BACKUP_BASE/$file" ]; then file="$BACKUP_BASE/$file"
+elif [ ! -f "$file" ] && [ -f "$BACKUP_BASE/$host/$domain/$file" ]; then file="$BACKUP_BASE/$host/$domain/$file"; fi
+[ -f "$file" ] || { echo "No backup file $file, not in $BACKUP_BASE/$host/$domain/ either (bash backup.sh list $host $domain)." >&2; exit 2; }
 base="$(basename "$file")"
 [[ "$base" =~ ^(.+)-db-[0-9]{8}-[0-9]{6}\.sql\.gz\.age$ ]] || { echo "$base isn't a database backup (…-db-<time>.sql.gz.age)." >&2; exit 2; }
 [ "${BASH_REMATCH[1]}" = "$domain" ] || { echo "$base is a backup of ${BASH_REMATCH[1]}, not $domain. Restoring another site's data is refused." >&2; exit 4; }

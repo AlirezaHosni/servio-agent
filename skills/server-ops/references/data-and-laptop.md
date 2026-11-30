@@ -71,9 +71,13 @@ goes straight into `~/ServioBackups/<host>/<domain>/<domain>-db|files-<time>.…
 Runs on the laptop: `bash ${CLAUDE_PLUGIN_ROOT}/skills/server-ops/scripts/restore.sh <host> <domain> <backup-file> new|live <typed-domain> [--dry-run]`.
 It decrypts the backup on the laptop (the user's private key) and streams the dump to
 `restore-db.sh` on the server (never call that one yourself: run.sh refuses it).
-1. `bash backup.sh list <host> <domain>`: pick the backup with the user (by date).
-2. Suggest **`new` first** when they aren't sure: it restores into a separate database
-   (`<db>_restored_<time>`) and leaves the site alone; they can check it, then restore `live`.
+1. `bash backup.sh list <host> <domain>`: pick the backup with the user (by date). Pass it as
+   the list prints it (`<host>/<domain>/<name>`), or just its name: restore.sh looks in
+   `~/ServioBackups/<host>/<domain>/`.
+2. **Before running anything**, ask for the mode and the typed domain (the script needs both,
+   even for a dry run). Suggest **`new` first** when they aren't sure: it restores into a
+   separate database (`<db>_restored_<time>`) and leaves the site alone; they can check it,
+   then restore `live`.
 3. Dry run with `--dry-run` (checks the file decrypts and isn't damaged; shows what happens).
 4. For `live`: say plainly that the site's current data is replaced by the backup's (changes
    since that backup are lost; a fresh backup is taken first automatically). Ask the user to

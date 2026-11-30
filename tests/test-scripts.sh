@@ -1075,6 +1075,14 @@ out="$(rs web1 shop.example.com "$good" live shop.example.com)"; rc=$?
     && ok "restore live: fresh backup first, then the decrypted dump streamed to restore-db.sh" || bad "restore live: $rc $out / $(cat "$RS2/run-args" 2>&1)"
 out="$(rs web1 shop.example.com "$good" new shop.example.com)"; [ ! -f "$RS2/backup-called" ] && [ "$(sed -n 4p "$RS2/run-args")" = new ] && ok "restore new: no fresh backup needed (live data untouched)" || bad "restore new: $out"
 out="$(rs web1 shop.example.com "$good" live shop.example.com --dry-run)"; [ ! -f "$RS2/backup-called" ] && grep -qx -- "--dry-run" "$RS2/run-args" && [ "$(tr -d " " < "$RS2/run-bytes")" = 0 ] && ok "restore dry run: no backup, no data sent, the server's dry run only" || bad "restore dry: $out"
+# The backup by its name only, or as `backup.sh list` prints it (relative to ~/ServioBackups).
+mkdir -p "$RS2/sb/web1/shop.example.com"; cp "$good" "$RS2/sb/web1/shop.example.com/"
+out="$(cd "$T" && SERVIO_BACKUP_DIR="$RS2/sb" rs web1 shop.example.com shop.example.com-db-20261123-100000.sql.gz.age new shop.example.com)"; rc=$?
+[ "$rc" = 0 ] && [ -f "$RS2/run-args" ] && ok "restore: a backup by its name alone is found in ~/ServioBackups/<host>/<domain>/" || bad "restore by name: $rc $out"
+out="$(cd "$T" && SERVIO_BACKUP_DIR="$RS2/sb" rs web1 shop.example.com web1/shop.example.com/shop.example.com-db-20261123-100000.sql.gz.age new shop.example.com)"; rc=$?
+[ "$rc" = 0 ] && [ -f "$RS2/run-args" ] && ok "restore: the path as backup.sh list prints it works too" || bad "restore list path: $rc $out"
+out="$(cd "$T" && SERVIO_BACKUP_DIR="$RS2/sb" rs web1 shop.example.com shop.example.com-db-20991231-000000.sql.gz.age new shop.example.com)"; rc=$?
+[ "$rc" = 2 ] && [[ "$out" == *"not in $RS2/sb/web1/shop.example.com/"* ]] && ok "restore: a missing backup says where it looked" || bad "restore missing: $rc $out"
 
 echo "== updates, hardening, reboot (items 25, 53, 74)"
 hd() { (source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/harden.sh"); "$@") 2>&1; }
