@@ -206,19 +206,49 @@ switches back if it doesn't). On the very first deploy you'll see:
 
 > No .env yet (shared/.env): skipped migrations and caching.
 
-That's on purpose: **Claude never writes or reads `.env` files.** Create it yourself, as the
-site's user (inventory shows it, e.g. `s_shopexamplecom_3f2a1b`):
+Fill in the `.env` first (next section), then deploy again: now migrations and
+`artisan optimize` run too.
+
+### The site's .env
+
+Every release links to one file, `shared/.env`. Claude can change **plain settings** in it,
+but **secrets stay with you**: they never pass through the chat.
+
+> Show the .env of shop.example.com.
+
+Every key's name, and the values of plain settings only (`QUEUE_CONNECTION redis`); secrets
+show as "not shown".
+
+> Set APP_ENV to production, APP_DEBUG to false and the queue to redis on shop.example.com.
+> Make an APP_KEY for shop.example.com.
+
+Plain settings (environment, debug, URL, queue, cache, session, mail host, Reverb...) go through
+`env.sh`, with a dry run and your OK. The `APP_KEY` is made **on the server**, only if there's
+none, and never shown. After every change the config cache is rebuilt, the workers restart and
+the site is checked: a change takes effect at once (editing `.env` by hand doesn't, until
+`artisan optimize`). The old file is kept as `shared/.env.bak-<time>`.
+
+**A secret** (a password, an API key): Claude gives you a command to run **in your own
+terminal** (Git Bash on Windows), never in the chat:
 
 ```bash
-ssh web1
-U=s_shopexamplecom_3f2a1b                                   # the site's user
-sudo -u $U nano /home/$U/shop.example.com/shared/.env       # paste your settings, save
-cd /home/$U/shop.example.com/current
-sudo -u $U php artisan key:generate                         # if APP_KEY is empty
+bash ~/.claude/plugins/.../skills/server-ops/scripts/env-secret.sh web1 shop.example.com STRIPE_SECRET
 ```
 
-Then ask Claude to "fix permissions for shop.example.com" (it makes `.env` readable only by the
-site), and to deploy again: now migrations and `artisan optimize` run too.
+```text
+Value (hidden: nothing appears while you paste or type), then Enter:
+Received 107 characters, ends with ...x9Qa. Send it to shop.example.com on web1? [y/N] y
+```
+
+Nothing appears while you paste (like a password prompt). In Git Bash, paste with
+**Shift+Insert** or right-click, not Ctrl+V. The value goes over your SSH connection straight
+into `shared/.env`: not on screen, not in your shell history, not in a file, not in the chat.
+
+**Many changes at once**, or a look at the whole file: `env-edit.sh web1 shop.example.com`
+(same folder) downloads it into a private temp folder, opens it in your editor (VS Code, or
+Notepad / TextEdit / nano), and after you **close** it shows which key names changed, asks, and
+uploads it. If someone changed the file on the server meanwhile, it refuses instead of
+overwriting. The temp copy is deleted at the end.
 
 Later deploys are just "deploy shop.example.com": the repository and branch are remembered on
 the server (in the live release). Want different deploy steps? Add `.servio/deploy.sh` to your
@@ -240,17 +270,20 @@ fixed list of artisan commands.
 
 **Reverb (websockets):** "Set up Reverb for shop.example.com" runs Reverb on a port of the
 site's own (8080, 8081, ... on `127.0.0.1` only) and tells nginx to pass browsers' websockets
-on `wss://shop.example.com/app/<key>` to it. No extra DNS or certificate. Put these in
-`shared/.env` yourself, then deploy (the front end is built with the `VITE_` ones):
+on `wss://shop.example.com/app/<key>` to it. No extra DNS or certificate. Claude then offers
+to set the app's Reverb settings (plain ones, so it can), then deploy (the front end is built
+with the `VITE_` ones):
 
 ```
 REVERB_HOST=127.0.0.1          # the app talks to Reverb directly, on the server
-REVERB_PORT=8080               # the port Claude reports for this site
+REVERB_PORT=8080               # this site's port
 REVERB_SCHEME=http
 VITE_REVERB_HOST=shop.example.com   # the browser goes through nginx and HTTPS
 VITE_REVERB_PORT=443
 VITE_REVERB_SCHEME=https
 ```
+
+`REVERB_APP_SECRET` is a secret: set it yourself with `env-secret.sh`.
 
 ### Something broke after a deploy?
 
@@ -429,7 +462,10 @@ it run. Remove the deploy key from GitHub afterwards. MySQL databases are not to
 | The browser shows nothing for a new site, but `curl http://…` gets the page | a `.app`, `.dev` or `.page` domain: browsers force HTTPS for these, and there's no certificate yet | expected; get the certificate (step 7) |
 | `… is proxied through Cloudflare` (SSL) | a Cloudflare rule you made (Redirect Rule, Page Rule, Worker) catches Let's Encrypt's check path. ("Always Use HTTPS" on its own is fine: Cloudflare skips `/.well-known/acme-challenge/`) | exclude `/.well-known/acme-challenge/` from the rule, or `dns.sh … --dns-only` first |
 | Cloudflare: "too many redirects" | SSL mode Flexible | Cloudflare > SSL/TLS > Full (strict) |
-| `servio-agent: … touches a .env file` (denied) | the guard stopped a command touching a secret | expected; do that part yourself |
+| `servio-agent: … touches a .env file` (denied) | the guard stopped a command touching a secret | expected; plain settings: ask Claude (`env.sh`); secrets: `env-secret.sh` in your own terminal |
+| Changed `.env` by hand, but the app still uses the old value | Laravel reads the config cache, not `.env` | "Run optimize on <domain>" and "restart the workers" (`env.sh` does both itself) |
+| `env-secret.sh`: "Run this in your own terminal" | started through Claude or a pipe | open Git Bash yourself and run the command there |
+| Pasting does nothing in Git Bash | Ctrl+V doesn't paste in Git Bash | Shift+Insert, or right-click > Paste |
 | `isn't supported yet` | not Ubuntu 22.04, 24.04 or 26.04 | use a supported server |
 | `still uses the old ondrej/php PPA` | server set up before v0.8 | provision again with its PHP versions (dry run first) |
 | php-sizing: `no PHP workers running right now` | pools start workers only on requests | run it again while the sites have traffic |

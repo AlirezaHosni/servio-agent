@@ -12,6 +12,8 @@ only checks this file's shape.
 - Deploy shop.example.com from main.
 - Deploy the latest commit of the api site to staging1.
 - Give shop.example.com HTTPS.
+- Set the queue connection of shop.example.com to redis.
+- I need to add my Stripe key to shop.example.com on web1.
 - Delete old-shop.example.com from web1.
 - The deploy timed out, is it still running on web1?
 - Stop the provision job on web2.

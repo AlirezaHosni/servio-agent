@@ -16,7 +16,7 @@ skip() { if [ -n "${CI:-}" ]; then bad "skipped in CI: $*"; else echo "skip  $*"
 echo "== Syntax (bash -n), alone and as the server sees it (lib.sh + script)"
 for f in "$S"/*.sh "$ROOT"/hooks/*.sh; do bash -n "$f" && ok "bash -n $(basename "$f")" || bad "bash -n $f"; done
 perl -c "$ROOT/hooks/servio-guard.pl" >/dev/null 2>&1 && ok "perl -c servio-guard.pl" || bad "perl -c servio-guard.pl"
-for s in inventory server-ip health logs traffic site-details site-files security-check php-sizing project-check deploy-history provision-server create-site deploy-site rollback-site workers artisan restart-service domains suspend-site database backup-db backup-files restore-db pool-size change-php updates harden reboot alerts issue-certificate delete-site fix-permissions job-status job-stop; do
+for s in inventory server-ip health logs traffic site-details site-files security-check php-sizing project-check deploy-history provision-server create-site deploy-site rollback-site workers artisan restart-service domains suspend-site database backup-db backup-files restore-db pool-size change-php updates harden reboot alerts issue-certificate delete-site fix-permissions env job-status job-stop; do
     cat "$S/lib.sh" "$S/$s.sh" | bash -n && ok "lib.sh + $s.sh" || bad "lib.sh + $s.sh"
 done
 
@@ -1445,6 +1445,77 @@ else
     echo "skip  fix-permissions symlink count (no symlinks here; runs on Linux CI)"
 fi
 
+echo "== env.sh, env-secret.sh, env-edit.sh: the .env without secrets in the chat (item 86)"
+EH="$T/envhome"
+envsh() { (source "$S/lib.sh"; source <(sed '/^case "\${2:-}" in$/,$d' "$S/env.sh"); HOME_BASE="$EH"
+    require_root() { :; }; id() { :; }; chown() { :; }; lock_site() { :; }; begin_change() { :; }
+    runuser() { shift 3; "$@"; }; read_site_settings() { SITE_PHP=8.4; }; env_reload() { echo RELOADED; }
+    main "$@") 2>&1; }
+envdir="$( (source "$S/lib.sh"; HOME_BASE="$EH"; site_shared shop.example.com) )"; mkdir -p "$envdir"
+ENVF="$envdir/.env"
+printf 'APP_KEY=base64:c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0MTI=\nDB_PASSWORD=hunter2\nQUEUE_CONNECTION=database\n# a comment\nSTRIPE_SECRET="sk_live_abc"\n' > "$ENVF"
+out="$(envsh shop.example.com show)"
+[[ "$out" == *"QUEUE_CONNECTION"*"database"* && "$out" == *"APP_KEY"*"(set, not shown)"* && "$out" == *"STRIPE_SECRET"*"not shown"* ]] \
+    && ok "show: plain settings with values, secrets and APP_KEY by name only" || bad "env show: $out"
+[[ "$out" != *hunter2* && "$out" != *sk_live* && "$out" != *c2VjcmV0* ]] && ok "show: no secret value in the output" || bad "env show leak: $out"
+out="$(envsh shop.example.com set QUEUE_CONNECTION redis APP_DEBUG false; echo "rc=$?")"
+[[ "$out" == *"QUEUE_CONNECTION: database -> redis"* && "$out" == *"APP_DEBUG: added (false)"* && "$out" == *RELOADED* && "$out" == *"rc=0"* ]] \
+    && ok "set: plain settings changed and added, then the app reloaded" || bad "env set: $out"
+grep -qx 'QUEUE_CONNECTION=redis' "$ENVF" && grep -qx 'APP_DEBUG=false' "$ENVF" && grep -qx 'DB_PASSWORD=hunter2' "$ENVF" && grep -qx '# a comment' "$ENVF" \
+    && ok "set: only those keys changed; secrets and comments kept" || bad "env set file: $(cat "$ENVF")"
+ls -a "$envdir" | grep -qE '^\.env\.bak-[0-9]{8}-[0-9]{6}$' && ok "set: the previous file kept as .env.bak-<time>" || bad "env backup: $(ls -a "$envdir")"
+[ "$(envsh shop.example.com set DB_PASSWORD x >/dev/null; echo $?)" = 4 ] && grep -qx 'DB_PASSWORD=hunter2' "$ENVF" && ok "set: a secret key is refused (exit 4)" || bad "env set secret"
+[ "$(envsh shop.example.com set APP_URL 'https://a b' >/dev/null; echo $?)" = 2 ] && ok "set: an unusual value is refused (exit 2)" || bad "env set value"
+[ "$(envsh shop.example.com set QUEUE_CONNECTION >/dev/null; echo $?)" = 2 ] && ok "set: KEY without a value is refused" || bad "env set odd"
+out="$(envsh shop.example.com app-key)"; [[ "$out" == *"set already: not changed"* ]] && grep -q 'c2VjcmV0' "$ENVF" && ok "app-key: an existing APP_KEY is never replaced" || bad "app-key keep: $out"
+sed -i '/^APP_KEY=/d' "$ENVF"
+out="$(envsh shop.example.com app-key)"; key="$(sed -n 's/^APP_KEY=//p' "$ENVF")"
+[[ "$key" =~ ^base64:[A-Za-z0-9+/]{43}=$ && "$out" != *"$key"* && "$out" == *"never shown"* ]] && ok "app-key: made on the server (32 random bytes), never printed" || bad "app-key new: $key / $out"
+sec() { (source "$S/lib.sh"; source <(sed '/^case "\${2:-}" in$/,$d' "$S/env.sh"); HOME_BASE="$EH"
+    require_root() { :; }; id() { :; }; chown() { :; }; lock_site() { :; }; begin_change() { :; }
+    runuser() { shift 3; "$@"; }; read_site_settings() { SITE_PHP=8.4; }; env_reload() { echo RELOADED; }
+    main "$@") 2>&1; }
+out="$(printf 'sk_live_new123\n' | sec shop.example.com secret STRIPE_SECRET)"
+grep -qx 'STRIPE_SECRET=sk_live_new123' "$ENVF" && [[ "$out" != *sk_live_new123* && "$out" == *"exists: it will be replaced"* ]] && ok "secret: read from the stream, replaced, never printed" || bad "secret: $out / $(grep STRIPE "$ENVF")"
+printf 'p@ss word#1\n' | sec shop.example.com secret MAIL_PASSWORD >/dev/null
+grep -qx "MAIL_PASSWORD='p@ss word#1'" "$ENVF" && ok "secret: a value with a space and # is single-quoted (# would start a comment)" || bad "secret quote: $(grep MAIL "$ENVF")"
+printf "it's\n" | sec shop.example.com secret QUOTE_TEST >/dev/null; grep -qx 'QUOTE_TEST="it'"'"'s"' "$ENVF" && ok "secret: a single quote goes in double quotes" || bad "secret quote2: $(grep QUOTE "$ENVF")"
+[ "$(printf 'a\nb\n' | sec shop.example.com secret MULTI >/dev/null; echo $?)" = 2 ] && ! grep -q '^MULTI=' "$ENVF" && ok "secret: more than one line is refused" || bad "secret multi"
+[ "$(printf '\n' | sec shop.example.com secret EMPTY_ONE >/dev/null; echo $?)" = 2 ] && ok "secret: an empty value is refused" || bad "secret empty"
+[ "$(printf 'x\n' | sec shop.example.com secret APP_KEY >/dev/null; echo $?)" = 4 ] && ok "secret: APP_KEY is refused (app-key makes it)" || bad "secret app_key"
+[ "$(printf 'x\n' | sec shop.example.com secret 'lower;x' >/dev/null; echo $?)" = 2 ] && ok "secret: an odd key name is refused" || bad "secret name"
+base="$(sha256sum "$ENVF" | cut -d' ' -f1)"
+[ "$(printf 'A=1\n' | sec shop.example.com put 0000000000000000000000000000000000000000000000000000000000000000 >/dev/null; echo $?)" = 3 ] && grep -q '^DB_PASSWORD=' "$ENVF" \
+    && ok "put: refused when the server's file changed since the download (nothing overwritten)" || bad "put conflict"
+[ "$(printf 'GOOD=1\nnot a line\n' | sec shop.example.com put "$base" >/dev/null; echo $?)" = 2 ] && grep -q '^DB_PASSWORD=' "$ENVF" && ok "put: a line that isn't KEY=value is refused" || bad "put bad line"
+out="$(printf 'APP_NAME=Shop\nDB_PASSWORD=hunter3\n' | sec shop.example.com put "$base")"
+[ "$(cat "$ENVF")" = $'APP_NAME=Shop\nDB_PASSWORD=hunter3' ] && [[ "$out" != *hunter3* && "$out" == *RELOADED* ]] && ok "put: the whole file replaced, then reloaded; no value printed" || bad "put: $out / $(cat "$ENVF")"
+[ "$(ls -a "$envdir" | grep -cE '^\.env\.bak-' || true)" -le 5 ] && ok "only the newest 5 backups are kept" || bad "backups: $(ls -a "$envdir")"
+out="$(envsh shop.example.com rotate; echo "rc=$?")"; [[ "$out" == *"rc=2"* ]] && ok "env.sh: unknown action refused" || bad "env rotate: $out"
+# env_quote: plain as is, else quoted the safe way, or refused.
+q() { (source "$S/lib.sh"; source <(sed '/^case "\${2:-}" in$/,$d' "$S/env.sh"); env_quote "$1" && echo || echo REFUSED); }
+[ "$(q 'sk_live_AB-12.x')" = "sk_live_AB-12.x" ] && [ "$(q 'a b$c')" = "'a b\$c'" ] && [ "$(q "a'b\$")" = "REFUSED" ] && ok "env_quote: plain, single-quoted, refused" || bad "env_quote"
+# The laptop scripts refuse to run without a terminal (Claude, a pipe).
+out="$(echo x | bash "$S/env-secret.sh" web1 shop.example.com STRIPE_SECRET 2>&1; echo "rc=$?")"
+[[ "$out" == *"own terminal"* && "$out" == *"rc=2"* ]] && ok "env-secret.sh: refuses without a terminal" || bad "env-secret tty: $out"
+out="$(bash "$S/env-secret.sh" web1 shop.example.com APP_KEY 2>&1 </dev/null; echo "rc=$?")"; [[ "$out" == *"made on the server"* ]] && ok "env-secret.sh: APP_KEY is never pasted" || bad "env-secret app_key: $out"
+out="$(echo x | bash "$S/env-edit.sh" web1 shop.example.com 2>&1; echo "rc=$?")"
+[[ "$out" == *"own terminal"* && "$out" == *"rc=2"* ]] && ok "env-edit.sh: refuses without a terminal" || bad "env-edit tty: $out"
+# env-edit.sh: cleaning and checking what the editor saved; key names only.
+ee() { (ENV_EDIT_SOURCE_ONLY=1; source "$S/env-edit.sh"; "$@") 2>&1; }
+printf '\xEF\xBB\xBFAPP_NAME=Shop\r\nQUEUE_CONNECTION=redis\r\n' > "$T/ed1"
+ee clean_and_check "$T/ed1" >/dev/null && [ "$(cat "$T/ed1")" = $'APP_NAME=Shop\nQUEUE_CONNECTION=redis' ] && ok "env-edit: BOM removed, CRLF made LF" || bad "env-edit clean: $(od -c "$T/ed1" | head -3)"
+printf 'A=1\nSTRIPE KEY=x\n' > "$T/ed2"; out="$(ee clean_and_check "$T/ed2"; echo "rc=$?")"
+[[ "$out" == *"Line(s) 2"* && "$out" == *"rc=1"* && "$out" != *"STRIPE KEY=x"* ]] && ok "env-edit: a broken line is reported by number, not content" || bad "env-edit line: $out"
+printf 'A=\xE2\x80\x9Csecret\xE2\x80\x9D\n' > "$T/ed3"; out="$(ee clean_and_check "$T/ed3"; echo "rc=$?")"
+[[ "$out" == *"Curly quotes"* && "$out" == *"rc=1"* ]] && ok "env-edit: curly quotes (TextEdit) are caught" || bad "env-edit quotes: $out"
+printf 'A=\xE9t\xE9\n' > "$T/ed4"; out="$(ee clean_and_check "$T/ed4"; echo "rc=$?")"
+[[ "$out" == *"UTF-8"* && "$out" == *"rc=1"* ]] && ok "env-edit: a file not saved as UTF-8 is caught" || bad "env-edit utf8: $out"
+printf 'A=1\nB=2\nC=3\n' > "$T/old"; printf 'A=1\nB=changed-secret\nD=4\n' > "$T/new"
+out="$(ee key_changes "$T/old" "$T/new"; echo "rc=$?")"
+[[ "$out" == *"Added:    D"* && "$out" == *"Changed:  B"* && "$out" == *"Removed:  C"* && "$out" == *"rc=3"* && "$out" != *changed-secret* ]] \
+    && ok "env-edit: added / changed / removed key names, never a value; removal flagged" || bad "env-edit changes: $out"
+
 echo "== run.sh refuses bad input before any ssh (exit 2)"
 refuse() { FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" "$@" >/dev/null 2>&1; local rc=$?
            [ "$rc" = 2 ] && ok "run.sh refuses: $*" || bad "run.sh should refuse ($rc): $*"; }
@@ -1456,6 +1527,14 @@ refuse web1 create-site.sh 'shop.com;reboot'
 refuse web1 create-site.sh 'shop.com public' 8.4
 refuse web1 deploy-site.sh 'shop.com' '$(reboot)'
 refuse web1
+# The .env's secrets only travel through the laptop scripts the user runs (item 86).
+refuse web1 env.sh shop.example.com get
+refuse web1 env.sh shop.example.com secret STRIPE_SECRET
+refuse web1 env.sh shop.example.com put 0000000000000000000000000000000000000000000000000000000000000000
+out="$(FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" web1 env.sh shop.example.com get 2>&1)"
+[[ "$out" == *"run by env-edit.sh"* ]] && ok "run.sh: env.sh get points to env-edit.sh" || bad "env get msg: $out"
+out="$(FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" web1 env.sh shop.example.com secret STRIPE_SECRET 2>&1 </dev/null)"
+[[ "$out" == *"env-secret.sh or env-edit.sh"* ]] && ok "run.sh: env.sh secret points to the laptop scripts" || bad "env secret msg: $out"
 [ ! -e "$T/args" ] && ok "ssh was never called for refused input" || bad "ssh was called for refused input"
 
 rm -rf "$T"

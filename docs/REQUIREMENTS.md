@@ -273,6 +273,18 @@ Why this order:
     deploy key belongs to the site, not a person, so teammates never add keys themselves.
     Not through Composio (read-only by the team's rule). `gh` logged in as you can do far more
     than add keys: read the prompt, or use a fine-grained token limited to the sites' repos.
+86. **The .env without secrets in the chat** (**done**, added 2026-11-29 from real-server
+    testing: `.env` edits by hand were hard for beginners and didn't take effect until
+    `artisan optimize`): one server script, `env.sh <domain>`, and two laptop scripts only the
+    user runs. Claude: `show` (names; values of plain settings only), `set KEY value…` (only the
+    plain keys in `ENV_KEYS_SETTABLE`), `app-key` (made on the server, never shown, never
+    replaced). The user: `env-secret.sh` (one value through a hidden prompt, sent on the SSH
+    stream) and `env-edit.sh` (the whole file in their own editor; BOM, CRLF, encoding and curly
+    quotes handled; key names shown, never values; refused if the server's file changed
+    meanwhile). Every change: the old file kept (`.env.bak-<time>`, the newest 5), written next
+    to it and renamed, then `artisan optimize`, workers restarted and the health check. run.sh
+    lets only the laptop scripts send or fetch secrets (`env.sh:get` / `secret` / `put`), the
+    guard denies them to Claude, and both laptop scripts refuse to run without a terminal.
 73. **Redirect rules** (new): add, list or remove path redirects (`/old` → `/new`, 301 or 302) in a
     site's nginx config; paths checked against a strict pattern, `nginx -t`, rollback on failure.
 59. **Apply PHP-FPM sizing** (done in v0.6: `pool-size.sh`): write the pool settings from A-58, test with `php-fpm -t`,

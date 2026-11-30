@@ -67,6 +67,11 @@ for my $text ($cmd, $flat) {
     # A wildcard where a key would be: id_*, id_ed*, privkey*, .ssh/*
     decide('deny', 'this command uses a wildcard where private keys live (id_*, privkey*, .ssh/*).')
         if $text =~ m{(?:^|[^A-Za-z0-9_])id_[a-z0-9_]*[*?\[]|privkey[0-9]*[*?\[]|\.ssh/[^\s]*[*?\[]};
+    # The .env tools that carry secrets (item 86): only the user runs them, in their own terminal.
+    decide('deny', "$1 carries secrets: only the user runs it, in their own terminal. Give them the command instead.")
+        if $text =~ /(?:^|[^A-Za-z0-9_-])(env-(?:secret|edit)\.sh)(?![A-Za-z0-9_.-])/;
+    decide('deny', "env.sh $1 carries the .env's secrets: only env-secret.sh / env-edit.sh send it, run by the user. Claude may use show, set and app-key.")
+        if $text =~ /(?:^|[^A-Za-z0-9_-])env\.sh(?![A-Za-z0-9_.-])[^;&|\n]*?\s(get|put|secret)(?=\s|$)/;
     if ($remote) {
         # .env files on a server (the templates .env.example / .sample / .dist are fine)
         while ($text =~ /(?:^|[^A-Za-z0-9_])\.env(\.[A-Za-z0-9_-]+)?(?![A-Za-z0-9_.-])/g) {
@@ -121,6 +126,17 @@ if (my $r = parse_exact_run($cmd)) {
     # The site (most scripts take the domain first), so the prompt says exactly what changes.
     my ($site) = grep { /^[a-z0-9.-]+\.[a-z]{2,}$/ } @args;
     my $where = $site ? "$site on $host" : $host;
+    # env.sh: show is read-only (names, and values of plain settings only); set and app-key change
+    # the .env; the secret-carrying actions were denied above.
+    if ($script eq 'env.sh') {
+        my $action = $args[1] // '';
+        decide('allow', "read-only: env.sh show for $where (key names; values of plain settings only).") if $action eq 'show';
+        if ($action eq 'set' || $action eq 'app-key') {
+            decide('allow', "dry run of env.sh $action for $where: nothing is changed.") if $dry;
+            decide('ask', "env.sh $action CHANGES the .env of $where (then optimize and a worker restart). Approve only if you saw its dry run.");
+        }
+        decide('ask', "unknown env.sh action '$action'.");
+    }
     if (grep { $_ eq $script } @READ_ONLY) {
         decide('allow', "read-only: $script on $host.");
     }

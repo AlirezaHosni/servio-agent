@@ -1,6 +1,6 @@
 ---
 name: server-ops
-description: Ploi-like work over SSH on the team's Ubuntu servers. See - inventory, health, why a site is down, logs, traffic, site details, security check, PHP sizing, a project's needs, deploy history. Do - provision (PHP, MySQL, Redis), create a Laravel site and database, deploy from git (zero downtime), roll back, workers and scheduler, artisan commands, restart services, PHP version and pool size, domains and www, Cloudflare DNS, suspend, SSL, backups and restore, package updates, hardening, reboot, alerts, delete a site. Use when the user asks what runs on a server, whether it's healthy, why a site is slow or down, or to set up, deploy, back up, secure or remove a site or server, naming a server (an SSH host alias like web1) or a domain.
+description: Ploi-like work over SSH on the team's Ubuntu servers. See - inventory, health, why a site is down, logs, traffic, site details, security check, PHP sizing, a project's needs, deploy history. Do - provision (PHP, MySQL, Redis), create a Laravel site and database, deploy from git (zero downtime), roll back, workers and scheduler, the site's .env settings and secrets, artisan commands, restart services, PHP version and pool size, domains and www, Cloudflare DNS, suspend, SSL, backups and restore, package updates, hardening, reboot, alerts, delete a site. Use when the user asks what runs on a server, whether it's healthy, why a site is slow or down, or to set up, deploy, back up, secure or remove a site or server, naming a server (an SSH host alias like web1) or a domain.
 ---
 
 # Server ops (servio-agent)
@@ -49,9 +49,9 @@ uses **release folders**: `releases/<time>-<commit>/` (one per deploy), `shared/
 6. **Never read, print, copy or edit `.env` files or private keys** (`id_*`, `deploy_<domain>`,
    `privkey.pem`, `*.key`), not even "just to check", and never run commands that print
    secrets (`php artisan config:show`, `tinker`, `printenv`, `env`, `/proc/*/environ`, reading
-   `laravel.log` raw: use `logs.sh`, which masks). `inventory.sh` tells you whether a `.env` exists. If a secret must
-   change, tell the user to do it themselves. The guard hook denies the obvious attempts;
-   never try to get around it.
+   `laravel.log` raw: use `logs.sh`, which masks). The only way into a `.env` is `env.sh` ("The
+   .env"); a secret's value is the user's, never asked for in chat. The guard hook denies the
+   obvious attempts; never try to get around it.
 7. **Files never go through the chat.** Don't `cat` files from a server to "look at them" or
    copy them through the conversation; use the scripts, which print only what's needed.
 8. **No keys, passwords or IPs in chat or files.** Servers are reached by the host aliases in
@@ -252,12 +252,16 @@ DNS records (`dns.sh`, which asks the server `server-ip.sh`).
 4. Health check FAIL: the script **already switched back** to the previous release. Say so,
    and look at `logs.sh <domain> laravel` before anything else; the failed release is kept.
    A build FAIL (composer, npm, a migration) means nothing went live. Don't redeploy in a loop.
-5. "No .env yet (shared/.env): skipped migrations": the user creates `shared/.env` on the
-   server themselves (you never write it). Then deploy again.
+5. "No .env yet": `database.sh` creates it; then `env.sh` app-key and plain settings, the user's
+   secrets with `env-secret.sh` ("The .env"). Then deploy again.
 6. Migrations run before the switch and are never undone: mention it when the commits include
    migrations that drop or rename columns.
 7. "a v0.3 in-place checkout": that site was made before release folders; it has to be deleted
    and created again (ask the user; delete needs the typed domain).
+
+### The .env (see it, plain settings, APP_KEY, secrets)
+**Read `${CLAUDE_PLUGIN_ROOT}/skills/server-ops/references/data-and-laptop.md` first.** `env.sh`
+show / set / app-key; a secret goes through the user's own `env-secret.sh` or `env-edit.sh`.
 
 ### Workers and scheduler
 What to run comes from the project check: `SERVIO_PLAN_WORKERS=queue:<queues>` or `horizon`,
@@ -268,11 +272,10 @@ says what's missing.
    comma list, processes 1-8; start with 1-2 on a small server), `... horizon --dry-run`,
    `... scheduler --dry-run`, `... reverb --dry-run`. It shows the Supervisor program or cron
    line it would write. `reverb` also gives the site its own port (8080 up) and adds an nginx
-   location: browsers connect to `wss://<domain>/app/<key>`. Tell the user the app's settings
-   that go with it, for them to put in `.env` (never write them): `REVERB_HOST=127.0.0.1`,
-   `REVERB_PORT=<the port>`, `REVERB_SCHEME=http` (the app reaches Reverb directly), and for
-   the browser `VITE_REVERB_HOST=<domain>`, `VITE_REVERB_PORT=443`, `VITE_REVERB_SCHEME=https`
-   (then a deploy, so the front end is built with them).
+   location: browsers connect to `wss://<domain>/app/<key>`. Offer to set its plain settings
+   with `env.sh set`: `REVERB_HOST 127.0.0.1 REVERB_PORT <port> REVERB_SCHEME http VITE_REVERB_HOST
+   <domain> VITE_REVERB_PORT 443 VITE_REVERB_SCHEME https`, then a deploy (the front end is built
+   with them).
 2. OK in chat, then without `--dry-run`. It reports whether every process is RUNNING.
 3. Changing queues or processes: run `queue` again with the new values. Removing:
    `workers.sh <domain> remove queue|horizon|reverb|scheduler`.

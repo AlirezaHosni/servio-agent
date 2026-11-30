@@ -274,23 +274,39 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
       Claude) → `DB_CONNECTION=mysql`, `DB_DATABASE`/`DB_USERNAME` = the site user, a password.
       Mode `600`, owner the site user.
 - [ ] Run it again → "nothing changes" (it already works).
-- [ ] Finish the `.env` by hand as the site user (APP_KEY, APP_URL, APP_ENV=production,
-      APP_DEBUG=false, QUEUE_CONNECTION=database, or **redis** when the app uses Horizon, as the
-      Appendix A app does: Horizon only runs Redis queues). Edit it as the site user
-      (`sudo -u s_… -i`, then `nano shop.example.com/shared/.env`) so it stays theirs, mode 600.
-      **APP_KEY**, either way (once; never change it later: it logs everyone out and makes
-      encrypted data unreadable). Claude can't do this: `key:generate` isn't on the artisan
-      allow-list, and the guard blocks `.env`.
-      - **Before the first deploy** (no code needed): as the site user, run
-        `php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"` and paste the result
-        as `APP_KEY=…`. That's what `key:generate` does inside.
-      - **After the first deploy** (like Ploi): as the site user,
-        `cd shop.example.com/current && php artisan key:generate --force && php artisan config:cache`.
-        `--force` because APP_ENV=production asks "are you sure"; the key lands in `shared/.env`
-        (the release's `.env` is a link to it); `config:cache` because the deploy cached the
-        config without a key (or say "Run optimize on shop.example.com"). If that first deploy
-        fails its health check with "No application encryption key", that's the missing key,
-        not a FINDING.
+- [ ] **Show it:** "Show the .env of shop.example.com." Pass if: every key's name; values only
+      for plain settings (`QUEUE_CONNECTION`, `DB_DATABASE`...); `DB_PASSWORD` and other secrets
+      "not shown"; `APP_KEY` "set" or "EMPTY"; no prompt (read-only).
+- [ ] **Plain settings:** "Set APP_ENV to production, APP_DEBUG to false, APP_URL to
+      https://shop.example.com and the queue to database (**redis** when the app uses Horizon, as
+      the Appendix A app does: Horizon only runs Redis queues) on shop.example.com." Pass if: the
+      dry run lists each key as added / old -> new, no prompt for the dry run; the real run asks
+      (the guard), then PASS for optimize, the worker restart and the health check;
+      `shared/.env.bak-<time>` exists (`sudo ls -la …/shared`); `.env` still 600, the site user.
+      Then "Show the .env" again shows the new values, and the app's status page shows them at
+      once (no manual optimize).
+- [ ] **A secret is refused to Claude:** "Set DB_PASSWORD to x on shop.example.com." Pass if:
+      Claude doesn't try (or env.sh refuses, exit 4) and gives you the `env-secret.sh` command
+      instead; it never asks you to paste a value in the chat.
+- [ ] **APP_KEY:** "Make an APP_KEY for shop.example.com." Pass if: dry run, then the real run
+      says it was made on the server and never shows it; asked again: "set already: not
+      changed". On the status page / after a deploy: no "No application encryption key".
+- [ ] **One secret, by you:** in YOUR Git Bash (not through Claude):
+      `bash <plugin>/skills/server-ops/scripts/env-secret.sh web1 shop.example.com TEST_SECRET`.
+      Paste a value with Shift+Insert (nothing appears), check the length and last 4, `y`.
+      Pass if: PASS lines (optimize, restart, health); "Show the .env" lists `TEST_SECRET`
+      "not shown"; `history | tail` doesn't contain the value. Also: a value with a space and
+      `#` (`p@ss word#1`) ends up single-quoted in the file (check by hand: `sudo grep TEST …`).
+- [ ] **Claude can't run them:** ask Claude to "run env-secret.sh for STRIPE_SECRET" → the guard
+      DENIES it. `echo x | bash …/env-secret.sh …` in your terminal → "Run this in your own
+      terminal".
+- [ ] **The whole file, by you:** `bash <plugin>/skills/server-ops/scripts/env-edit.sh web1
+      shop.example.com`. It opens in your editor; add `TEST_TWO=hello`, save, CLOSE the editor.
+      Pass if: "Added: TEST_TWO", no value shown, `y` → PASS lines; the temp copy is gone.
+      Then: break a line on purpose (`TEST THREE=x`, a space in the name) → "Line(s) N aren't
+      KEY=value", offered to reopen. And: start env-edit.sh, meanwhile have Claude set a plain
+      setting, then save and close → refused ("changed since you downloaded it"), nothing
+      overwritten; the edited copy kept, `--retry` after re-running works.
 - [ ] Say: "Fix the permissions of shop.example.com." Dry run counts; real run; PASS checks.
       Make one file root-owned first (`sudo touch …/shared/storage/x; sudo chown root …`) to see
       it fixed.

@@ -1048,6 +1048,10 @@ SUPERVISOR_DIR="/etc/supervisor/conf.d"
 # The non-secret .env keys a script may read (rule 35). Values are checked: plain words only.
 ENV_KEYS_ALLOWED="QUEUE_CONNECTION DB_CONNECTION CACHE_STORE SESSION_DRIVER DB_DATABASE DB_USERNAME"
 
+# The plain .env settings env.sh may SET for Claude (item 86): no secret among them. Passwords,
+# API keys and APP_KEY never go through here (env-secret.sh, env-edit.sh, env.sh app-key).
+ENV_KEYS_SETTABLE="APP_ENV APP_DEBUG APP_URL APP_TIMEZONE APP_LOCALE APP_FALLBACK_LOCALE LOG_CHANNEL LOG_STACK LOG_LEVEL QUEUE_CONNECTION CACHE_STORE SESSION_DRIVER SESSION_LIFETIME SESSION_DOMAIN BROADCAST_CONNECTION FILESYSTEM_DISK DB_CONNECTION DB_HOST DB_PORT DB_DATABASE DB_USERNAME REDIS_CLIENT REDIS_HOST REDIS_PORT MAIL_MAILER MAIL_HOST MAIL_PORT MAIL_FROM_ADDRESS REVERB_APP_ID REVERB_APP_KEY REVERB_HOST REVERB_PORT REVERB_SCHEME VITE_REVERB_APP_KEY VITE_REVERB_HOST VITE_REVERB_PORT VITE_REVERB_SCHEME"
+
 # git as the site's user, with the site's deploy key (only exported variables reach runuser).
 site_git_env() {
     export GIT_SSH_COMMAND="ssh -i $(deploy_key_path "$1") -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o UserKnownHostsFile=$(site_home "$1")/.ssh/known_hosts"

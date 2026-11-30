@@ -1,8 +1,37 @@
 # Data and laptop workflows (server-ops skill)
 
-Read this before creating a database, taking or listing backups, restoring, linking a project,
-checking CI or changing Cloudflare DNS. The rules in SKILL.md still apply (dry run first, OK before changes, typed
-domain for destructive steps, never read or print secrets).
+Read this before changing a site's `.env`, creating a database, taking or listing backups,
+restoring, linking a project, checking CI or changing Cloudflare DNS. The rules in SKILL.md
+still apply (dry run first, OK before changes, typed domain for destructive steps, never read
+or print secrets).
+
+## The .env (`env.sh`; `env-secret.sh` and `env-edit.sh` on the laptop)
+`shared/.env` is the site's one `.env`: every release links to it. Laravel reads it through the
+**config cache**, so a change only counts after `artisan optimize` and a worker restart. Every
+`env.sh` change does both, then the health check, and keeps the old file as
+`shared/.env.bak-<time>` (the newest 5).
+- **See it:** `run.sh <host> env.sh <domain> show` (read-only): every key's name; values only for
+  plain settings. Secrets and `APP_KEY` show as "not shown" / "set".
+- **Plain settings** (queue, cache, session, URL, debug, log level, mail host and port, Redis
+  host, Reverb...: the list is `ENV_KEYS_SETTABLE` in lib.sh): dry run
+  `run.sh <host> env.sh <domain> set QUEUE_CONNECTION redis APP_DEBUG false --dry-run` (KEY value
+  pairs, values with letters, digits and `. _ : / @ + -` only), OK in chat, then the real run.
+  A key that isn't on the list is refused (exit 4): treat it as a secret.
+- **APP_KEY:** `run.sh <host> env.sh <domain> app-key` (dry run first) makes it on the server,
+  only if it's missing. It's never shown and never replaced: a new key logs everyone out and
+  makes encrypted data unreadable.
+- **A secret** (a password, an API key, `REVERB_APP_SECRET`): it's the user's. Give them the
+  command for THEIR own terminal (Git Bash on Windows):
+  `bash ${CLAUDE_PLUGIN_ROOT}/skills/server-ops/scripts/env-secret.sh <host> <domain> <KEY>`.
+  They paste the value into a hidden prompt (in Git Bash: Shift+Insert, not Ctrl+V) and check
+  its length and last 4 characters. Never ask for the value in chat. If they paste one anyway,
+  don't repeat it: tell them it's in the chat now, to rotate it, and to use env-secret.sh.
+- **Several changes, or a look at the whole file:**
+  `bash ${CLAUDE_PLUGIN_ROOT}/skills/server-ops/scripts/env-edit.sh <host> <domain>`, also run by
+  the user: the file opens in their editor (VS Code, Notepad, TextEdit or nano), and only key
+  names are shown back. If the server's file changed meanwhile, the upload is refused.
+- You can't run `env-secret.sh`, `env-edit.sh` or `env.sh get|secret|put`: the guard denies
+  them, and they refuse without a terminal. Don't try another way (ssh, cat, sed).
 
 ## Database for a site (MySQL)
 1. MySQL must be on the server: inventory / security-check show it. If not:

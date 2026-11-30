@@ -21,14 +21,16 @@ set -euo pipefail
 
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_JSON="$SCRIPTS_DIR/../../../.claude-plugin/plugin.json"
-ALLOWED="inventory.sh server-ip.sh health.sh logs.sh traffic.sh site-details.sh site-files.sh security-check.sh php-sizing.sh project-check.sh deploy-history.sh provision-server.sh create-site.sh deploy-site.sh rollback-site.sh workers.sh artisan.sh restart-service.sh domains.sh suspend-site.sh database.sh backup-db.sh backup-files.sh restore-db.sh pool-size.sh change-php.sh updates.sh harden.sh reboot.sh alerts.sh issue-certificate.sh delete-site.sh fix-permissions.sh job-status.sh job-stop.sh"
+ALLOWED="inventory.sh server-ip.sh health.sh logs.sh traffic.sh site-details.sh site-files.sh security-check.sh php-sizing.sh project-check.sh deploy-history.sh provision-server.sh create-site.sh deploy-site.sh rollback-site.sh workers.sh artisan.sh restart-service.sh domains.sh suspend-site.sh database.sh backup-db.sh backup-files.sh restore-db.sh pool-size.sh change-php.sh updates.sh harden.sh reboot.sh alerts.sh issue-certificate.sh delete-site.sh fix-permissions.sh env.sh job-status.sh job-stop.sh"
 # Long scripts run as a job on the server (item 45): a dropped connection doesn't stop them.
 LONG="provision-server.sh deploy-site.sh issue-certificate.sh updates.sh"
-# Scripts whose stdout is data (encrypted backups), not messages: only backup.sh runs them.
-STREAM="backup-db.sh backup-files.sh"
+# Scripts (or script:action) whose stdout is data, not messages: backups (only backup.sh runs
+# them) and env.sh get (only env-edit.sh: the file goes into a file on the laptop).
+STREAM="backup-db.sh backup-files.sh env.sh:get"
 # Scripts (or script:action) that READ data after themselves on the stream: restore-db.sh (only
-# restore.sh runs it) and alerts.sh webhook (only alert-webhook.sh runs it).
-STREAM_IN="restore-db.sh alerts.sh:webhook"
+# restore.sh runs it), alerts.sh webhook (only alert-webhook.sh), env.sh secret (only
+# env-secret.sh) and env.sh put (only env-edit.sh).
+STREAM_IN="restore-db.sh alerts.sh:webhook env.sh:secret env.sh:put"
 
 usage() {
     echo "Usage: bash run.sh <host-alias> <script> [args...] [--dry-run] [--detach]" >&2
@@ -73,20 +75,29 @@ fi
 
 # Backup scripts write encrypted DATA to stdout: only backup.sh runs them, sending stdout into a
 # file. Run any other way, the data would land in the terminal (and in Claude's context).
-if [[ " $STREAM " == *" $SCRIPT "* ]] && [ "${SERVIO_STREAM_TO_FILE:-}" != "1" ]; then
-    echo "$SCRIPT is run by backup.sh (it saves the encrypted backup to a file on your laptop): bash backup.sh $HOST <domain> db|files" >&2
+# script:action: the action is the first argument (alerts.sh webhook) or the second, after the
+# domain (env.sh <domain> get). A domain can never be an action's name (it has a dot).
+in_list() { [[ " $1 " == *" $SCRIPT "* || " $1 " == *" $SCRIPT:${2:-} "* || " $1 " == *" $SCRIPT:${3:-} "* ]]; }
+if in_list "$STREAM" "${1:-}" "${2:-}" && [ "${SERVIO_STREAM_TO_FILE:-}" != "1" ]; then
+    if [ "$SCRIPT" = env.sh ]; then
+        echo "env.sh get is run by env-edit.sh (YOU run it: the file opens in your editor, never in the chat): bash env-edit.sh $HOST <domain>" >&2
+    else
+        echo "$SCRIPT is run by backup.sh (it saves the encrypted backup to a file on your laptop): bash backup.sh $HOST <domain> db|files" >&2
+    fi
     exit 2
 fi
-if [[ " $STREAM " == *" $SCRIPT "* ]] && [ -t 1 ]; then
-    echo "Refusing to write a backup to a terminal." >&2
+if in_list "$STREAM" "${1:-}" "${2:-}" && [ -t 1 ]; then
+    echo "Refusing to write this data to a terminal." >&2
     exit 2
 fi
 # Restore scripts READ data that follows them on the same SSH stream: only restore.sh sends it
 # (decrypted on the laptop, piped in). A dry run sends no data.
 FEED=0
-if [[ " $STREAM_IN " == *" $SCRIPT "* || " $STREAM_IN " == *" $SCRIPT:${1:-} "* ]] && [ "$DRY" -eq 0 ]; then
+if in_list "$STREAM_IN" "${1:-}" "${2:-}" && [ "$DRY" -eq 0 ]; then
     if [ "${SERVIO_STREAM_FROM_FILE:-}" != "1" ]; then
-        if [ "$SCRIPT" = alerts.sh ]; then
+        if [ "$SCRIPT" = env.sh ]; then
+            echo "env.sh ${2:-} is run by env-secret.sh or env-edit.sh (YOU run them in your own terminal; the value never goes through the chat)." >&2
+        elif [ "$SCRIPT" = alerts.sh ]; then
             echo "alerts.sh webhook is run by alert-webhook.sh (it sends the URL from a file, never the chat): bash alert-webhook.sh $HOST" >&2
         else
             echo "$SCRIPT is run by restore.sh (it sends the backup): bash restore.sh $HOST <domain> <backup file> ..." >&2
