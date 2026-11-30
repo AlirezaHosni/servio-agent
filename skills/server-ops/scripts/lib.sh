@@ -885,6 +885,66 @@ cloudflare_realip_config() {
     for r in $CLOUDFLARE_IPV4 $CLOUDFLARE_IPV6; do echo "set_real_ip_from $r;"; done
     echo "real_ip_header CF-Connecting-IP;"
 }
+# A catch-all HTTPS server (FINDING 16). nginx sends a request for a name no server_name claims
+# to its FIRST https server: after "www off" (or for a stray DNS name, or the bare IP), visitors
+# got the first site, served with a certificate that may still list the old name. This
+# default_server refuses such names instead: nginx 1.19.4+ rejects the TLS handshake (no
+# certificate needed); older nginx (Ubuntu 22.04: 1.18) answers with a self-signed certificate
+# and closes the connection (444).
+DEFAULT_HTTPS_FILE="servio-default-https.conf"
+DEFAULT_CERT_DIR="/etc/nginx/servio-default"
+nginx_version_at_least() { # <a> <b> <c>
+    local v a b c
+    v="$(nginx -v 2>&1 | sed -n 's|.*nginx/\([0-9]*\.[0-9]*\.[0-9]*\).*|\1|p' || true)"
+    [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+    IFS=. read -r a b c <<< "$v"
+    [ "$a" -gt "$1" ] || { [ "$a" -eq "$1" ] && { [ "$b" -gt "$2" ] || { [ "$b" -eq "$2" ] && [ "$c" -ge "$3" ]; }; }; }
+}
+default_https_config() { # <new|old http2 syntax> <reject|cert>
+    echo "$MANAGED_HEADER. HTTPS for a name no site here serves: refused, not shown the first site."
+    echo "server {"
+    if [ "$1" = new ]; then
+        echo "    listen 443 ssl default_server;"
+        echo "    listen [::]:443 ssl default_server;"
+    else
+        echo "    listen 443 ssl http2 default_server;"
+        echo "    listen [::]:443 ssl http2 default_server;"
+    fi
+    if [ "$2" = reject ]; then
+        echo "    ssl_reject_handshake on;"
+    else
+        echo "    ssl_certificate     $DEFAULT_CERT_DIR/cert.pem;"
+        echo "    ssl_certificate_key $DEFAULT_CERT_DIR/key.pem;"
+        echo "    return 444;"
+    fi
+    echo "}"
+}
+ensure_default_https() {
+    local file="$NGINX_DIR/conf.d/$DEFAULT_HTTPS_FILE" http2=old mode=cert other
+    [ -f "$file" ] && return 0
+    # Someone else's default for 443 already: two default_servers would break nginx -t.
+    other="$(grep -rlsE 'listen[^;]*443[^;]*default_server' "$NGINX_DIR/sites-enabled" "$NGINX_DIR/conf.d" 2>/dev/null || true)"
+    if [ -n "$other" ]; then echo "Note: $other already has a default HTTPS server; not adding Servio's."; return 0; fi
+    nginx_has_http2_directive && http2=new
+    nginx_version_at_least 1 19 4 && mode=reject
+    if dry_run; then
+        echo "[dry-run] would add $file: HTTPS for names no site serves is refused (not shown the first site)"
+        return 0
+    fi
+    if [ "$mode" = cert ] && [ ! -f "$DEFAULT_CERT_DIR/key.pem" ]; then
+        mkdir -p "$DEFAULT_CERT_DIR"; chmod 700 "$DEFAULT_CERT_DIR" 2>/dev/null || true
+        openssl req -x509 -nodes -newkey rsa:2048 -days 3650 -subj "/CN=invalid" \
+            -keyout "$DEFAULT_CERT_DIR/key.pem" -out "$DEFAULT_CERT_DIR/cert.pem" >/dev/null 2>&1
+        chmod 600 "$DEFAULT_CERT_DIR/key.pem"
+    fi
+    default_https_config "$http2" "$mode" | write_file "$file" 644 root:root
+    # Never let this file break nginx for everyone: if the test fails, it goes again.
+    if ! nginx -t >/dev/null 2>&1; then
+        rm -f "$file"
+        echo "Note: nginx didn't accept the catch-all HTTPS server; left out (unknown names reach the first site)."
+    fi
+}
+
 ensure_cloudflare_realip() {
     local file="$NGINX_DIR/conf.d/$REALIP_FILE"
     # Unchanged: nothing to do (and nothing to print in a dry run).
@@ -901,6 +961,8 @@ apply_nginx_config() {
     # The config uses the servio_timed log format: it must exist before nginx -t.
     ensure_log_format
     ensure_cloudflare_realip
+    # Only once a site has HTTPS (a 443 server must exist for a default to matter).
+    if grep -q 'listen 443' "$2"; then ensure_default_https; fi
 
     if dry_run; then
         write_file "$available" 644 root:root < "$2"

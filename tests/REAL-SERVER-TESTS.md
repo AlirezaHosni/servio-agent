@@ -405,8 +405,15 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
 - [ ] "Add alias.example.com to shop.example.com." → nginx serves both. Then "give it HTTPS" →
       the certificate is extended (`--expand`) to both names.
 - [ ] "Redirect www to shop.example.com" (`www on`) → `https://www.shop.example.com` 301 →
-      `https://shop.example.com`.
-- [ ] Remove the alias, `www off` → configs back.
+      `https://shop.example.com`. It needs DNS for `www.` and the certificate extended (the
+      dry run of "give it HTTPS" says "would EXTEND … to cover: www…"; the result checks
+      `https://www…` itself).
+- [ ] Remove the alias, `www off` → configs back. Pass if: `https://www.shop.example.com` (and
+      the alias) now **refuse** the connection (`curl -v https://www…` → handshake failure or
+      empty reply), NOT show the site. Also the bare IP: `curl -vk https://<server-ip>/` → refused
+      (FINDING 16: nginx used to hand unknown names to the first HTTPS site;
+      `/etc/nginx/conf.d/servio-default-https.conf` now refuses them). A browser that saw the 301
+      may still remember it: test in a private window or with curl.
 - [ ] A name whose DNS doesn't point here, then HTTPS → stopped by the self-check.
 - [ ] "Suspend shop.example.com." → every page 503 "temporarily unavailable"; the app isn't
       touched; `/.well-known/acme-challenge/` still reachable (renewals work).

@@ -774,6 +774,25 @@ done
 [ "$(wm restart-service.sh php7.4)" = 2 ] && ok "restart-service: unsupported PHP refused" || bad "restart php7.4"
 [ "$(wm restart-service.sh workers)" = 2 ] && ok "restart-service: workers needs a domain" || bad "restart workers"
 
+echo "== a catch-all HTTPS server: unknown names don't get the first site (FINDING 16)"
+out="$( (source "$S/lib.sh"; default_https_config new reject) )"
+[[ "$out" == *"listen 443 ssl default_server;"* && "$out" == *"ssl_reject_handshake on;"* && "$out" != *"ssl_certificate"* ]] \
+    && ok "nginx 1.19.4+: the TLS handshake is refused for unknown names (no certificate needed)" || bad "default new: $out"
+out="$( (source "$S/lib.sh"; default_https_config old cert) )"
+[[ "$out" == *"listen 443 ssl http2 default_server;"* && "$out" == *"return 444;"* && "$out" == *"ssl_certificate_key /etc/nginx/servio-default/key.pem;"* ]] \
+    && ok "older nginx (22.04): a self-signed certificate and 444 (connection closed)" || bad "default old: $out"
+DH="$T/dh"; mkdir -p "$DH/conf.d" "$DH/sites-enabled"
+dh() { (source "$S/lib.sh"; NGINX_DIR="$DH"; DEFAULT_CERT_DIR="$DH/cert"; nginx() { case "$1" in -v) echo "nginx version: nginx/${FAKE_NGX:-1.24.0}" >&2 ;; -t) return "${FAKE_NGXT:-0}" ;; esac; }
+    write_file() { cat > "$1"; }; openssl() { mkdir -p "$DH/cert"; touch "$DH/cert/key.pem" "$DH/cert/cert.pem"; }; "$@") 2>&1; }
+dh ensure_default_https >/dev/null; grep -q "ssl_reject_handshake on;" "$DH/conf.d/servio-default-https.conf" 2>/dev/null && ok "ensure_default_https: added once a site has HTTPS" || bad "ensure: $(ls "$DH/conf.d")"
+rm -f "$DH/conf.d/servio-default-https.conf"
+FAKE_NGX=1.18.0 dh ensure_default_https >/dev/null; grep -q "return 444;" "$DH/conf.d/servio-default-https.conf" 2>/dev/null && [ -f "$DH/cert/key.pem" ] && ok "ensure_default_https on nginx 1.18: with a self-signed certificate" || bad "ensure 1.18"
+rm -rf "$DH/conf.d/servio-default-https.conf" "$DH/cert"
+out="$(FAKE_NGXT=1 dh ensure_default_https)"; [ ! -f "$DH/conf.d/servio-default-https.conf" ] && [[ "$out" == *"left out"* ]] && ok "ensure_default_https: removed again if nginx -t fails (never breaks nginx)" || bad "ensure ngx-t: $out"
+echo "    listen 443 ssl default_server;" > "$DH/sites-enabled/mine"
+out="$(dh ensure_default_https)"; [ ! -f "$DH/conf.d/servio-default-https.conf" ] && [[ "$out" == *"already has a default HTTPS server"* ]] && ok "ensure_default_https: leaves someone else's default server alone" || bad "ensure other: $out"
+grep -q "if grep -q 'listen 443' \"\$2\"; then ensure_default_https; fi" "$S/lib.sh" && ok "apply_nginx_config adds it with the first HTTPS config" || bad "apply ensure"
+
 echo "== extra domains, www redirect, suspend / resume (items 14, 77)"
 nm() { (source "$S/lib.sh"; NGINX_DIR="$T/ngx5"; LETSENCRYPT_DIR="$T/le5"; "$@") 2>&1; }
 mkdir -p "$T/ngx5/sites-available" "$T/ngx5/sites-enabled"
