@@ -1,5 +1,6 @@
 #!/usr/bin/env perl
-# servio-guard.pl: the PreToolUse hook for Claude Code's Bash tool (items 39, 43).
+# servio-guard.pl: the PreToolUse hook for Claude Code's shell tools: Bash, PowerShell and the
+# desktop app's terminal tools (items 39, 43; FINDING 14).
 #
 # It does NOT try to catch every bad command (a 4,300-line classifier elsewhere still had 27
 # bypass advisories in a year). It only ALLOWS what it can PROVE, and otherwise asks or denies:
@@ -29,8 +30,14 @@ my @READ_ONLY = qw(inventory.sh server-ip.sh health.sh logs.sh traffic.sh site-d
 my @CHANGES   = qw(provision-server.sh create-site.sh deploy-site.sh rollback-site.sh workers.sh artisan.sh restart-service.sh domains.sh suspend-site.sh database.sh restore-db.sh pool-size.sh change-php.sh updates.sh harden.sh reboot.sh alerts.sh issue-certificate.sh delete-site.sh fix-permissions.sh job-stop.sh);
 my $MAX_LEN   = 20000;   # longer commands aren't checked: asked instead (and no slow regexes)
 
+my $tool = '';
 sub decide {
     my ($decision, $reason) = @_;
+    # Only the Bash tool is trusted to run run.sh as written: in PowerShell, `bash` may be WSL's
+    # bash (another system, another ssh), and a terminal tool runs in the user's own shell.
+    if ($decision eq 'allow' && $tool ne 'Bash') {
+        ($decision, $reason) = ('ask', "this would be allowed through the Bash tool, not $tool (in PowerShell, `bash` may be WSL's). $reason");
+    }
     print encode_json({ hookSpecificOutput => {
         hookEventName => 'PreToolUse',
         permissionDecision => $decision,
@@ -43,8 +50,52 @@ sub decide {
 my $raw = do { local $/; <STDIN> } // '';
 my $input = eval { decode_json($raw) };
 decide('ask', "couldn't read this command to check it.") unless ref $input eq 'HASH';
-exit 0 unless ($input->{tool_name} // '') eq 'Bash';
+# Every tool that runs a shell command is checked, not only Bash: on Windows, Claude Code also has
+# a PowerShell tool, and the desktop app can run commands in the user's terminal. A raw `ssh` sent
+# through one of those skipped the guard entirely (FINDING 14).
+$tool = $input->{tool_name} // '';
+
+# ---- 0. file tools: secret files on THIS laptop -------------------------------------------
+# Read, Grep, Edit and Write open files directly, without a shell, so the command checks below
+# never see them. A server's .env can't be reached this way (file tools are local), but this
+# laptop's secrets can: private keys, the age key that opens every backup, the Cloudflare token,
+# the alerts webhook, and env-edit.sh's kept copies of a site's .env. Denied for every file tool
+# (reading leaks them; writing could replace a key). A project's own local .env is NOT blocked.
+my %FILE_TOOLS = map { $_ => 1 } qw(Read Grep Glob Edit MultiEdit Write NotebookEdit NotebookRead);
+if ($FILE_TOOLS{$tool}) {
+    my $ti = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
+    for my $field (qw(file_path path notebook_path pattern glob)) {
+        my $p = $ti->{$field};
+        next unless defined $p && !ref $p && length $p;
+        # Glob/Grep patterns only list or search names when they're a pattern, but a path is a path.
+        next if $field eq 'pattern' && $tool eq 'Grep';
+        (my $n = $p) =~ s{\\}{/}g;
+        if (my $why = secret_path($n)) {
+            decide('deny', "$tool on $why ($p). Secrets on this laptop are never read or changed by Claude: the scripts use them without showing them.");
+        }
+    }
+    exit 0;
+}
+
+# secret_path <path with / separators>: a short reason if it's one of the secret files, else ''.
+sub secret_path {
+    my ($p) = @_;
+    my $base = ($p =~ m{([^/]+)$})[0] // '';
+    return 'a private SSH key' if $base =~ /^id_(?:rsa|dsa|ecdsa|ecdsa_sk|ed25519|ed25519_sk)(?:[*?\[].*)?$/;
+    return 'a private key' if $base =~ /^(?:privkey[0-9]*\.pem|ssh_host_[a-z0-9]+_key|[A-Za-z0-9_.-]+\.key|deploy_key)$/;
+    return 'the .ssh folder (private keys)' if $p =~ m{(?:^|/)\.ssh(?:/(?![^/]*\.pub$|config$|known_hosts(?:\.old)?$|authorized_keys$)|/?$)};
+    return "servio's age key (it opens every backup)" if $p =~ m{(?:^|/)\.config/servio/age-key[^/]*$};
+    return 'the Cloudflare API token' if $p =~ m{(?:^|/)\.config/servio/cloudflare-token[^/]*$};
+    return 'the alerts webhook URL' if $p =~ m{(?:^|/)\.config/servio/alert-webhook[^/]*$};
+    return "env-edit.sh's kept copy of a site's .env" if $p =~ m{(?:^|/)\.config/servio/env-edit(?:/|$)};
+    return "servio's secrets folder" if $p =~ m{(?:^|/)\.config/servio/?(?:[*?\[].*)?$};
+    return '';
+}
+
+exit 0 unless $tool eq 'Bash' || $tool eq 'PowerShell' || $tool =~ /^mcp__.*terminal/;
 my $cmd = $input->{tool_input}{command};
+# A terminal tool with no command (list or read a tab) runs nothing.
+exit 0 if !defined $cmd && $tool =~ /^mcp__/;
 decide('ask', "couldn't read this command to check it.") unless defined $cmd && !ref $cmd;
 decide('ask', 'this command is too long to check; please review it yourself.') if length($cmd) > $MAX_LEN;
 
@@ -67,6 +118,10 @@ for my $text ($cmd, $flat) {
     # A wildcard where a key would be: id_*, id_ed*, privkey*, .ssh/*
     decide('deny', 'this command uses a wildcard where private keys live (id_*, privkey*, .ssh/*).')
         if $text =~ m{(?:^|[^A-Za-z0-9_])id_[a-z0-9_]*[*?\[]|privkey[0-9]*[*?\[]|\.ssh/[^\s]*[*?\[]};
+    # Servio's own secrets on this laptop: the age key (opens every backup), the Cloudflare token,
+    # the alerts webhook, env-edit.sh's kept copies. The scripts read them; a typed command never.
+    decide('deny', "this command touches servio's secrets on this laptop ($1). The scripts use them without showing them; never read, copy or decrypt with them by hand.")
+        if $text =~ m{(\.config[\\/]+servio[\\/]+(?:age-key|cloudflare-token|alert-webhook|env-edit)[^\s;&|)'"]*)};
     # The .env tools that carry secrets (item 86): only the user runs them, in their own terminal.
     decide('deny', "$1 carries secrets: only the user runs it, in their own terminal. Give them the command instead.")
         if $text =~ /(?:^|[^A-Za-z0-9_-])(env-(?:secret|edit)\.sh)(?![A-Za-z0-9_.-])/;

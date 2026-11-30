@@ -83,13 +83,20 @@ non-Ubuntu servers. Claude never sees a secret from a `.env`: it sets only plain
 - **Secrets stay on the server.** Deploy keys are made on the server and only the public half
   is printed. Certificates' private keys never leave it. Claude never reads `.env` files.
 - **A guard hook decides by proof, not by guessing.** `hooks/servio-guard.pl` runs before every
-  Bash command in Claude Code:
+  shell command in Claude Code: the Bash tool, the PowerShell tool (Windows) and the desktop
+  app's terminal tools. Only the Bash tool's run.sh is ever allowed without a prompt (in
+  PowerShell, `bash` may be WSL's):
   - **allows without a prompt** only the plugin's **own** `run.sh` in its exact form with a
     read-only script (inventory, job status) or a `--dry-run`
   - **asks** before every change script (naming the site and the server), before `run.sh` used
     in any other form, and before raw `ssh`/`scp`/`rsync` to a server
   - **denies** commands that mention private keys (anywhere) or `.env` files on a server, also
-    when hidden with backslashes, quotes or wildcards (`.e\nv`, `".e"nv`, `.e*`, `id_*`)
+    when hidden with backslashes, quotes or wildcards (`.e\nv`, `".e"nv`, `.e*`, `id_*`), and
+    servio's own secrets on your laptop (the age key, the Cloudflare token, the alerts webhook,
+    `env-edit.sh`'s kept copies)
+  - **denies the same secret files to Claude's file tools** (Read, Grep, Edit, Write), which open
+    files without a shell: private keys and `~/.config/servio/…` can't be read or replaced that
+    way either (`.pub` keys, `~/.ssh/config` and `known_hosts` stay readable)
   Normal commands in your own projects get no decision (your local `.env` isn't blocked).
   There are no settings: built for a small team, where every change simply asks.
 - **Every change can be previewed.** `--dry-run` runs all the checks and prints exactly what would
@@ -167,7 +174,7 @@ skills/server-ops/scripts/        run.sh (local runner), lib.sh (shared), one sc
                                   job-status.sh / job-stop.sh for long jobs
                                   ci-status.sh / project-link.sh run on your laptop, not the server
 runbooks/                         short notes: Problem, Cause, Fix, Commands (health.sh names them)
-hooks/hooks.json                  PreToolUse hook on Bash
+hooks/hooks.json                  PreToolUse hook on the shell and file tools
 hooks/servio-guard.pl             the guard: allow / ask / deny (servio-guard.sh starts it)
 tests/                            local tests (no server needed), REAL-SERVER-TESTS.md
 docs/REQUIREMENTS.md              the full requirements, decisions and roadmap

@@ -80,7 +80,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/run.sh" <host-alias> <script> [args...] [--dry
 Always this exact form: nothing chained (`;`, `&&`, `|`), no redirects, no `$(…)`. The guard
 hook allows read-only scripts and every `--dry-run` without a prompt, asks the user before
 every change (naming the site and the server), and denies anything touching secrets. Any other
-form is asked with a warning. If the guard denies a command, say why and stop.
+form, or the PowerShell tool, is asked with a warning: always the Bash tool. If the guard denies, stop.
 
 `run.sh` checks the host alias and arguments, then sends `lib.sh` and the script over
 `ssh <host-alias> 'sudo -n bash -s'`. The SSH user needs passwordless sudo (or is root).

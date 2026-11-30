@@ -145,6 +145,62 @@ long="ssh web1 echo $(head -c 25000 /dev/zero | tr '\0' 'a')"
 check ask "$long"
 out="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ssh web1 uptime"}}' | env PATH=/nonexistent /usr/bin/bash "$HOOK" 2>/dev/null)"
 [[ "$out" == *'"ask"'* ]] && echo "ok    perl missing: ask (fail closed)" || { echo "FAIL  perl missing: $out"; fail=1; }
+echo "== Not only Bash: PowerShell and terminal tools are checked the same way (FINDING 14)"
+tool_decision() { # $1 tool name, $2 command
+    perl -MJSON::PP -e 'print encode_json({tool_name=>$ARGV[0], tool_input=>{command=>$ARGV[1]}})' "$1" "$2" \
+        | CLAUDE_PLUGIN_ROOT="$ROOT" bash "$HOOK" \
+        | perl -MJSON::PP -e 'my $o = do { local $/; <STDIN> }; if ($o =~ /\S/) { print decode_json($o)->{hookSpecificOutput}{permissionDecision} } else { print "none" }'
+}
+tcheck() { local got; got="$(tool_decision "$2" "$3")"
+    if [ "$got" = "$1" ]; then echo "ok    $1  [$2] $3"; else echo "FAIL  got $got, want $1: [$2] $3"; fail=1; fi; }
+tcheck ask   PowerShell "ssh servio1 'sudo find / -name *.sql.gz'"
+tcheck deny  PowerShell "ssh servio1 cat /home/u/shop.example.com/shared/.env"
+tcheck deny  PowerShell "Get-Content C:\\Users\\me\\.ssh\\id_ed25519"
+tcheck ask   PowerShell "scp servio1:/var/backups/x.sql ."
+tcheck ask   PowerShell "bash $RUN web1 inventory.sh"
+tcheck deny  PowerShell "bash $ROOT/skills/server-ops/scripts/env-secret.sh web1 shop.example.com STRIPE_SECRET"
+tcheck none  PowerShell "Get-ChildItem C:\\Users"
+tcheck ask   mcp__terminal__run_in_terminal "ssh servio1 'mysqldump --all-databases'"
+tcheck none  mcp__terminal__read_terminal ""
+tcheck none  Read "C:\\x\\notes.md"
+grep -q '"matcher": "Bash|PowerShell|mcp__.\*terminal.\*|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit|NotebookRead"' "$ROOT/hooks/hooks.json" \
+    && echo "ok    hooks.json sends the shell tools and the file tools to the guard" || { echo "FAIL  hooks.json matcher"; fail=1; }
+
+echo "== File tools: secret files on this laptop (Read, Grep, Edit, Write)"
+fdecision() { # $1 tool, $2 JSON of tool_input
+    printf '{"tool_name":"%s","tool_input":%s}' "$1" "$2" | CLAUDE_PLUGIN_ROOT="$ROOT" bash "$HOOK" \
+        | perl -MJSON::PP -e 'my $o = do { local $/; <STDIN> }; if ($o =~ /\S/) { print decode_json($o)->{hookSpecificOutput}{permissionDecision} } else { print "none" }'
+}
+fcheck() { local got; got="$(fdecision "$2" "$3")"
+    if [ "$got" = "$1" ]; then echo "ok    $1  [$2] $3"; else echo "FAIL  got $got, want $1: [$2] $3"; fail=1; fi; }
+fcheck deny Read  '{"file_path":"C:\\Users\\me\\.ssh\\id_ed25519"}'
+fcheck deny Read  '{"file_path":"/home/me/.ssh/id_rsa"}'
+fcheck none Read  '{"file_path":"/home/me/.ssh/id_ed25519.pub"}'
+fcheck none Read  '{"file_path":"/home/me/.ssh/config"}'
+fcheck none Read  '{"file_path":"/home/me/.ssh/known_hosts"}'
+fcheck deny Read  '{"file_path":"C:/Users/me/.config/servio/age-key.txt"}'
+fcheck deny Read  '{"file_path":"/home/me/.config/servio/age-key-teammate.txt"}'
+fcheck deny Read  '{"file_path":"/home/me/.config/servio/cloudflare-token.txt"}'
+fcheck deny Read  '{"file_path":"/home/me/.config/servio/alert-webhook.txt"}'
+fcheck deny Read  '{"file_path":"/home/me/.config/servio/env-edit/web1_shop.example.com_20261130-101500/env"}'
+fcheck deny Read  '{"file_path":"/etc/letsencrypt/live/shop.example.com/privkey.pem"}'
+fcheck deny Read  '{"file_path":"/home/me/certs/server.key"}'
+fcheck deny Grep  '{"pattern":"PRIVATE","path":"/home/me/.ssh"}'
+fcheck deny Grep  '{"pattern":"AGE-SECRET","path":"/home/me/.config/servio"}'
+fcheck deny Edit  '{"file_path":"/home/me/.ssh/id_ed25519","old_string":"a","new_string":"b"}'
+fcheck deny Write '{"file_path":"/home/me/.config/servio/age-key.txt","content":"x"}'
+fcheck deny Glob  '{"pattern":"/home/me/.ssh/id_*"}'
+fcheck none Read  '{"file_path":"/home/me/projects/shop/.env"}'
+fcheck none Read  '{"file_path":"/home/me/projects/shop/app/Http/Controllers/KeyController.php"}'
+fcheck none Grep  '{"pattern":"id_ed25519","path":"/home/me/projects/servio-agent"}'
+fcheck none Read  '{"file_path":"/home/me/ServioBackups/recipients.txt"}'
+echo "== Shell commands: servio's laptop secrets too"
+check deny "cat ~/.config/servio/age-key.txt"
+check deny "age -d -i ~/.config/servio/age-key.txt backup.sql.gz.age | head"
+check deny "type C:\\Users\\me\\.config\\servio\\cloudflare-token.txt"
+check deny "ls ~/.config/servio/env-edit/"
+check none "age-keygen -y ~/.ssh/id_ed25519.pub"
+
 start=$(date +%s); check ask "ssh web1 $(printf '.%.0s' $(seq 1 15000))"; [ $(( $(date +%s) - start )) -lt 5 ] \
     && echo "ok    a long command is checked quickly (no regex slowdown)" || { echo "FAIL  slow on a long command"; fail=1; }
 

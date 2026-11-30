@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell|mcp__.*terminal.*|Read|Grep|Glob|Edit|MultiEdit|Write|NotebookEdit|NotebookRead",
         "hooks": [
           {
             "type": "command",
