@@ -48,7 +48,9 @@ fi
 
 if [ "$mode" = live ]; then
     echo "Taking a fresh backup of the current data first..."
-    bash "$SCRIPTS_DIR/backup.sh" "$host" "$domain" db \
+    # SERVIO_BACKUP_PROTECT: the fresh backup's clean-up must not delete the backup we're about to
+    # restore (a backup from today would otherwise go: newest per day).
+    SERVIO_BACKUP_PROTECT="$base" bash "$SCRIPTS_DIR/backup.sh" "$host" "$domain" db \
         || { echo "The fresh backup failed: NOT restoring (the current data would have no copy)." >&2; exit 1; }
 fi
 

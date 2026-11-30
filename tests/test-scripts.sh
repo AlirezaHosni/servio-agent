@@ -884,13 +884,29 @@ for d in 20261123 20261122 20261121 20261120 20261119 20261118 20261117 20261116
     names="$names shop.example.com-db-$d-020000.sql.gz.age"
 done
 names="shop.example.com-db-20261123-180000.sql.gz.age$names"
-kl() { (source <(sed -n '/^keep_list()/,/^}/p' "$S/backup.sh"); KEEP_DAYS=7 KEEP_WEEKS=4 KEEP_MONTHS=3; printf '%s\n' $names | keep_list) 2>&1; }
+# KEEP_LATEST=0: the day / week / month rules on their own (the newest-5 rule is tested below).
+kl() { (source <(sed -n '/^keep_list()/,/^}/p' "$S/backup.sh"); KEEP_DAYS=7 KEEP_WEEKS=4 KEEP_MONTHS=3 KEEP_LATEST=0; printf '%s\n' $names | keep_list) 2>&1; }
 out="$(kl)"
 [[ "$out" == *"20261123-180000"* && "$out" != *"20261123-020000"* ]] && ok "retention: the newest backup of a day is kept, older ones that day go" || bad "keep day: $out"
 for d in 20261122 20261121 20261120 20261119 20261118; do [[ "$out" == *"-$d-"* ]] || bad "retention: day $d should be kept"; done
 [[ "$out" == *"-20261109-"* && "$out" == *"-20261102-"* && "$out" != *"-20261019-"* ]] && ok "retention: one per week for 4 weeks (older weeks go)" || bad "keep weeks: $out"
 [[ "$out" == *"-20261026-"* && "$out" != *"-20261001-"* && "$out" == *"-20260915-"* && "$out" != *"-20260801-"* && "$out" != *"-20260701-"* ]]     && ok "retention: the newest per month for 3 months (Oct 26 not Oct 1); older months go" || bad "keep months: $out"
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -le 14 ] && ok "retention keeps at most 7+4+3 files" || bad "keep count: $out"
+# The newest 5 are always kept: a backup made before a risky change survives the one made after.
+kl5() { (source <(sed -n '/^keep_list()/,/^}/p' "$S/backup.sh"); KEEP_DAYS=7 KEEP_WEEKS=4 KEEP_MONTHS=3 KEEP_LATEST=5; printf '%s\n' $names | keep_list) 2>&1; }
+same="shop.example.com-db-20261130-180000.sql.gz.age shop.example.com-db-20261130-120000.sql.gz.age shop.example.com-db-20261130-090000.sql.gz.age"
+out="$(names="$same $names"; kl5)"
+[[ "$out" == *"20261130-180000"* && "$out" == *"20261130-120000"* && "$out" == *"20261130-090000"* ]] && ok "retention: 3 backups of the same day are all kept (the newest 5 always are)" || bad "keep latest: $out"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -le 19 ] && ok "retention keeps at most 5+7+4+3 files" || bad "keep count 5: $out"
+grep -q '^KEEP_LATEST=5$' "$S/backup.sh" && ok "backup.sh keeps the newest 5 (KEEP_LATEST)" || bad "KEEP_LATEST not set"
+# A live restore's fresh backup must not delete the backup being restored.
+PR="$T/prune"; mkdir -p "$PR"
+for t in 090000 100000 110000 120000 130000 140000 150000; do touch "$PR/shop.example.com-db-20261130-$t.sql.gz.age"; done
+(source <(sed -n '/^FILE_RE=/p; /^KEEP_DAYS=/p; /^KEEP_LATEST=/p; /^keep_list()/,/^}/p; /^prune()/,/^}/p' "$S/backup.sh")
+ SERVIO_BACKUP_PROTECT=shop.example.com-db-20261130-090000.sql.gz.age prune "$PR" db) >/dev/null 2>&1
+[ -f "$PR/shop.example.com-db-20261130-090000.sql.gz.age" ] && [ ! -f "$PR/shop.example.com-db-20261130-100000.sql.gz.age" ] \
+    && ok "prune: the backup a restore is about to use is never deleted (others beyond the 5 newest are)" || bad "protect: $(ls "$PR")"
+grep -q 'SERVIO_BACKUP_PROTECT="$base" bash "$SCRIPTS_DIR/backup.sh"' "$S/restore.sh" && ok "restore.sh protects its backup from the fresh backup's clean-up" || bad "restore protect"
 
 BK="$T/bk"; mkdir -p "$BK/scripts"; cp "$S/backup.sh" "$BK/scripts/"
 cat > "$BK/scripts/run.sh" <<'FAKE'

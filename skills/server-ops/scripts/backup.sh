@@ -27,25 +27,29 @@ HOST_RE='^[A-Za-z0-9_][A-Za-z0-9._-]{0,62}$'
 DOMAIN_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
 FILE_RE='^[a-z0-9.-]+-(db|files)-[0-9]{8}-[0-9]{6}\.(sql|tar)\.gz\.age$'
 KEEP_DAYS=7 KEEP_WEEKS=4 KEEP_MONTHS=3
+# Plus the newest few, whatever their day: a backup taken before a risky change must survive the
+# one taken after it went wrong (the "newest per day" rule alone would delete it).
+KEEP_LATEST=5
 
 sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 size_of() { wc -c < "$1" | tr -d ' '; }
 
-# keep_list <names newest first>: the backups to keep (newest per day for 7 days, per ISO week for
-# 4 weeks, per month for 3 months). Pure: names in, names out (tests feed it names).
+# keep_list <names newest first>: the backups to keep (the newest 5, and the newest per day for 7
+# days, per ISO week for 4 weeks, per month for 3 months). Pure: names in, names out (tests feed it names).
 keep_list() {
     perl -e '
-        use strict; my ($kd, $kw, $km) = @ARGV[0..2]; my (%d, %w, %m, %keep);
+        use strict; my ($kd, $kw, $km, $kl) = @ARGV[0..3]; my (%d, %w, %m, %keep); my $seen = 0;
         sub days { my ($y,$mo,$da) = @_; $y -= $mo <= 2; my $e = int($y/400); my $yoe = $y - $e*400;
             my $doy = int((153*($mo + ($mo > 2 ? -3 : 9)) + 2)/5) + $da - 1; return $e*146097 + $yoe*365 + int($yoe/4) - int($yoe/100) + $doy; }
         while (my $n = <STDIN>) { chomp $n; my ($y,$mo,$da) = $n =~ /-(\d{4})(\d\d)(\d\d)-\d{6}\./ or next;
             my $day = "$y$mo$da"; my $week = int((days($y,$mo,$da) + 3) / 7); my $month = "$y$mo";
+            $keep{$n} = 1 if $seen++ < $kl;
             if (!exists $d{$day} && keys %d < $kd) { $d{$day} = 1; $keep{$n} = 1 }
             if (!exists $w{$week} && keys %w < $kw) { $w{$week} = 1; $keep{$n} = 1 }
             if (!exists $m{$month} && keys %m < $km) { $m{$month} = 1; $keep{$n} = 1 }
         }
         print "$_\n" for sort keys %keep;
-    ' "$KEEP_DAYS" "$KEEP_WEEKS" "$KEEP_MONTHS"
+    ' "$KEEP_DAYS" "$KEEP_WEEKS" "$KEEP_MONTHS" "$KEEP_LATEST"
 }
 
 prune() {
@@ -55,6 +59,8 @@ prune() {
     keep="$(printf '%s\n' "$names" | keep_list)"
     for f in $names; do
         printf '%s\n' "$keep" | grep -qxF "$f" && continue
+        # restore.sh is about to restore this one (its fresh backup runs this prune): never delete it.
+        [ "$f" != "${SERVIO_BACKUP_PROTECT:-}" ] || continue
         rm -f -- "$dir/$f"
         echo "Removed old backup $f"
     done

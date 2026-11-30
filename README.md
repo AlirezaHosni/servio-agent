@@ -45,7 +45,7 @@ the same server layout, so a server set up with this plugin can be adopted by Se
 | "Create a database for shop.example.com" | `database.sh <domain> create` | Yes: MySQL database + user, password made on the server and written to `shared/.env` (never shown) |
 | "Set the queue to redis on shop.example.com" / "Make an APP_KEY" / "Show the .env" | `env.sh <domain> set KEY value…\|app-key\|show` | `set`/`app-key`: yes, plain settings only (then optimize, workers restarted, health check; old file kept). `show`: names, values of plain settings only |
 | "I need to add my Stripe key" | `env-secret.sh <host> <domain> <KEY>` / `env-edit.sh <host> <domain>` (**you** run them, in your own terminal) | Yes: a hidden prompt, or your own editor; the value never goes through the chat |
-| "Back up shop.example.com" | `backup.sh <host> <domain> db\|files` (on your laptop) | No: dumps or archives on the server, encrypted with age, saved to `~/ServioBackups/` (7 daily, 4 weekly, 3 monthly) |
+| "Back up shop.example.com" | `backup.sh <host> <domain> db\|files` (on your laptop) | No: dumps or archives on the server, encrypted with age, saved to `~/ServioBackups/` (the newest 5, plus 7 daily, 4 weekly, 3 monthly) |
 | "Restore yesterday's backup of shop.example.com" | `restore.sh <host> <domain> <file> new\|live <typed-domain>` (on your laptop) | `new`: a separate database; `live`: replaces the data (fresh backup first, atomic swap, typed domain) |
 | "Move shop.example.com to PHP 8.5" | `change-php.sh <domain> <version>` | Yes: checks composer requirements first, switches pool, nginx, workers; switches back on failure |
 | "Give it 10 PHP workers" | `pool-size.sh <domain> <max-children>` | Yes: the pool's `pm.max_children` |

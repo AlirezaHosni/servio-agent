@@ -338,7 +338,8 @@ age-keygen -y ~/.config/servio/age-key.txt >> ~/ServioBackups/recipients.txt
 The server encrypts the backup for your public key; it arrives in
 `~/ServioBackups/web1/shop.example.com/`. Without the private key nobody can open it, not even
 someone who breaks into the server or your backup folder. "Back up the files" does the same for
-uploads. Old backups are cleaned up (7 daily, 4 weekly, 3 monthly).
+uploads. Old backups are cleaned up: the newest 5 are always kept, plus one per day for 7 days,
+one per week for 4 weeks and one per month for 3 months.
 
 > Restore yesterday's database backup of shop.example.com.
 
