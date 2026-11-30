@@ -26,7 +26,7 @@ server (66) and the tutorial (42) updated. Numbers are the items below.
 | **v0.6** ✅ built (not yet run on a real server) | Data and server care | **A** MySQL 8 + Redis in provision (decided 2026-11-23: MySQL 8 only, Ubuntu's package) · 18 database setup · **B** 19 database backup to the laptop (age-encrypted) · 64 file backup (uploads, age-encrypted) · **C** 32 restore (fresh backup first; or into a new database) · **D** 23 change PHP version · 59 apply PHP-FPM sizing · **E** 25 package updates · 53 harden a server · 74 reboot · **F** 76 alerts · docs |
 | **v0.7** ✅ built (not yet run on a real server) | Cloudflare DNS (decided 2026-11-24: only this; the rest of v0.7 and v0.8 moved to Later) | 80 Cloudflare DNS: records proxied by default, A plus AAAA when the server has IPv6, removal offered after a site is deleted |
 | **v0.8** ✅ built (not yet run on a real server) | Ubuntu 26.04 support (decided 2026-11-26) | **A** PHP from packages.sury.org: the ondrej/php PPA is frozen (all Ubuntu versions; provision moves old servers over; inventory, security-check and updates flag it) · **B** 26.04: Valkey instead of Redis, MySQL 8.4, sudo-rs, rust-coreutils, NodeSource pin, nginx `http2 on` · **C** docs, version 0.8.0 |
-| **Later** | Approach B and the rest | 79 push-to-deploy (moved out of v0.7) · Docker mode: 27 install Docker, 28 dockerize a project (FrankenPHP), 29 Docker site, 30 Docker deploy, 63 compose review (was v0.8) · Servio as an MCP server (see "Approach B notes"), backups stored by Servio (65), limited sudo (83), "Not in this project" items |
+| **Later** | Approach B and the rest | 79 push-to-deploy (moved out of v0.7) · Docker mode: 27 install Docker, 28 dockerize a project (FrankenPHP), 29 Docker site, 30 Docker deploy, 63 compose review (was v0.8) · Servio as an MCP server (see "Approach B notes"), backups stored by Servio (65), 87 automatic nightly backups to S3 (until Servio does 65), limited sudo (83), "Not in this project" items |
 | **Later, if needed** | Big-team items (dropped 2026-11-23: a small team with 2-3 servers, each mixing live and non-live sites) | 67 read-only mode · 81 server tiers · 82 personal users · 71 team SSH keys · the real test server in CI (66) · 85 add deploy keys to GitHub with `gh` · 61 TLS check from outside · 62 nginx config review (both moved out of v0.4) · 73 redirects · 17 HSTS switch · maintenance mode around deploys (moved out of v0.5) · 24 firewall rules · 19 restore drill in Docker (moved out of v0.6) |
 
 Scope rule (2026-11-23): this is for a small team. Before adding a feature, check a team of this
@@ -296,6 +296,33 @@ Why this order:
     MCP server later, approach B). Kept as the design notes for then: runs every night with nobody
     chatting; the server can **add** backups but not delete them (old backups can't be wiped by an
     attacker); a restore drill (C-19); a problem-check warning when the last backup is too old.
+87. **Automatic backups to S3** (**later**, added 2026-11-30 from real-server testing: backups only
+    happen when someone asks, and a laptop isn't always on): the server itself backs up a site
+    every night to S3-compatible storage (AWS S3, Backblaze B2, Cloudflare R2, Wasabi, MinIO),
+    without the plugin or Servio running. Until Servio stores backups (C-65), this is the plugin's
+    way. Design notes:
+    - **Same backups as today:** `backup-db.sh` / `backup-files.sh`, encrypted on the server for
+      the public keys in the laptop's `recipients.txt` (sent once, like the alerts webhook). The
+      storage only ever holds age files: a leaked bucket reveals nothing.
+    - **A systemd timer per site** (like alerts): nightly at a random minute (not every site at
+      03:00), `Persistent=true` so a missed night runs after a reboot. Streams straight to the
+      bucket (`rclone rcat` or `aws s3 cp -`): nothing readable, no copy on the server's disk.
+    - **Credentials only on the server, never in the chat:** an access key limited to that one
+      bucket (or prefix), sent from a `0600` file on the laptop by a laptop script (like
+      `alert-webhook.sh`), kept root-only (`600`) on the server.
+    - **Write-only, so an attacker can't wipe history:** the key may PUT, not DELETE or
+      overwrite; old backups expire by the **bucket's own lifecycle rule** (e.g. 30 days) and
+      **object lock / versioning**, set by the user in the provider's console. The plugin checks
+      and warns, never changes bucket settings.
+    - **Retention like the laptop's** (7 daily, 4 weekly, 3 monthly) can only come from lifecycle
+      rules or a separate key that may delete: never the server's own key.
+    - **Watched:** `alerts.sh` gets a "last backup older than 26 hours" or "last backup failed"
+      alert; inventory shows the last successful upload per site.
+    - **Restore from the bucket:** `restore.sh` learns to read a backup from S3 on the laptop (the
+      private key never leaves it), then streams it as today. A restore drill (C-19) later.
+    - **Scripts:** `backup-schedule.sh <domain> on|off|status|now` (server), `backup-s3.sh <host>`
+      (laptop: sends the bucket settings and key from a file), guard: `backup-schedule.sh` in
+      @CHANGES; the S3 key never on a command line.
 
 ## D. Docker mode (opt-in per site)
 
@@ -477,7 +504,7 @@ Docker rules (in the skill and checked by the scripts):
 
 ## Not in this project (on purpose)
 
-- Scheduled or off-site backups: Servio will store them through its MCP server later (decision 7, C-65).
+- Scheduled or off-site backups: Servio will store them through its MCP server later (decision 7, C-65); until then, nightly backups to S3 from the server are planned for the plugin (C-87, Later).
   Until then, backups go to your laptop (C-19, C-64).
 - A shared server list, locks between laptops (the per-site deploy lock on the server covers
   deploys), and a central audit log (the per-server action log is a partial stand-in).
