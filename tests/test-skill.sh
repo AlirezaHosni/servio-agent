@@ -65,4 +65,18 @@ shouldnt="$(sed -n '/^## Should not trigger/,$p' "$P" | grep -c '^- ')"
 [ "$should" -ge 8 ] && ok "$should prompts that should trigger" || bad "only $should 'should trigger' prompts"
 [ "$shouldnt" -ge 5 ] && ok "$shouldnt prompts that should not" || bad "only $shouldnt 'should not trigger' prompts"
 
+echo "== docs/setup.html (item 88): shows and generates text only"
+SETUP="$ROOT/docs/setup.html"
+if [ -f "$SETUP" ]; then
+    ! grep -qE '(src|href)="https?://' "$SETUP" && ok "setup page: no external scripts, styles or fonts (works offline)" || bad "setup page loads something from the web"
+    ! grep -qE 'fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie' "$SETUP" \
+        && ok "setup page: no network calls and no storage (what's typed stays in the tab)" || bad "setup page sends or stores something"
+    ! grep -q 'innerHTML' "$SETUP" && ok "setup page: typed values are written as text, never HTML" || bad "setup page uses innerHTML"
+    grep -qF 'alias: [/^[A-Za-z0-9_][A-Za-z0-9._-]{0,62}$/' "$SETUP" && grep -qF '^[A-Za-z0-9_][A-Za-z0-9._-]*' "$ROOT/skills/server-ops/scripts/run.sh" \
+        && ok "setup page: the alias pattern fits what run.sh accepts" || bad "setup page alias pattern"
+    grep -q 'docs/setup.html' "$ROOT/TUTORIAL.md" && grep -q 'docs/setup.html' "$ROOT/README.md" && ok "setup page is linked from TUTORIAL and README" || bad "setup page not linked"
+else
+    bad "docs/setup.html is missing"
+fi
+
 [ "$fail" = 0 ] && echo "All skill tests passed." || { echo "Some skill tests FAILED."; exit 1; }

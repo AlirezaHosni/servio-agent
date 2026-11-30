@@ -20,6 +20,11 @@ Check it's there: `/plugin` lists `servio-agent` as enabled.
 
 ## 2. Set up SSH so Claude can reach the server
 
+> **Easier: open [`docs/setup.html`](docs/setup.html) in your browser** (it's in the plugin
+> folder). Fill in your server's IP and an alias, and it writes every command below for you,
+> for Windows, macOS or Linux, plus the checks, backup keys and tokens. It works offline and
+> sends nothing anywhere.
+
 Claude never sees your keys, the server's address or its user. It only runs `ssh <alias>`
 (always with `BatchMode=yes`: ssh may never stop to ask a question), and your own SSH config does
 the rest. Do everything in this section yourself, in your own terminal, not through Claude.

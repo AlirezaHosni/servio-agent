@@ -510,7 +510,7 @@ anything, no secrets: pages are static HTML files opened in a browser. Anything 
 (editing `.env`, deploy buttons, live graphs, saved connections, a team) belongs to Servio (decision
 7, approach B), which reuses the same scripts. Order: 88, then 90, then 89.
 
-88. **Setup page** (**planned, v0.9**): `docs/setup.html`, shipped with the plugin, one static page
+88. **Setup page** (**done, v0.9**): `docs/setup.html`, shipped with the plugin, one static page
     for a beginner's first hour. It **generates text to copy**, never runs anything; nothing
     leaves the browser (no network calls, no storage of what's typed):
     - **SSH config builder:** alias, IP, user, key file name → the `~/.ssh/config` block, the

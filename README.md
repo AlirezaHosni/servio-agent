@@ -155,7 +155,10 @@ Code or run `/reload-plugins`. Updates: `/plugin marketplace update servio`, the
 session (a running one keeps the old plugin folder, which the update removes).
 
 The step-by-step first run (SSH config, inventory, create site, deploy, SSL) is in
-[TUTORIAL.md](TUTORIAL.md).
+[TUTORIAL.md](TUTORIAL.md). For the laptop setup, open **[docs/setup.html](docs/setup.html)** in
+a browser: fill in your server's IP and an alias, and it writes the SSH config, the key and
+permission commands, the checks, the backup keys and the token files for you (Windows, macOS or
+Linux). A static page: it runs nothing, sends nothing and saves nothing.
 
 ### Codex
 

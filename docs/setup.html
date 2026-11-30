@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Servio Agent Setup</title>
+<meta name="description" content="Set up your laptop for servio-agent: SSH, checks, backup keys, tokens and the .env tools. Static, offline, nothing leaves this page.">
+<!--
+  servio-agent setup page (requirements item 88). A static page: it only GENERATES text to copy.
+  No network requests, no storage, no external files: what you type never leaves this browser tab.
+  Open it straight from the plugin folder: docs/setup.html.
+-->
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --text: #1d232b; --muted: #5c6672; --line: #e2e6eb;
+  --accent: #2f6fde; --accent-soft: #e8f0fd; --ok: #1f8a4c; --ok-soft: #e6f4ec;
+  --warn: #9a6700; --warn-soft: #fff4d6; --bad: #b42318; --bad-soft: #fde8e7;
+  --code: #f0f2f5; --thumb: #c5ccd5;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171b; --card: #1c2026; --text: #e6e9ed; --muted: #9aa4b0; --line: #2c323a;
+    --accent: #6ea1ff; --accent-soft: #1f2a3d; --ok: #4cc184; --ok-soft: #1b2e24;
+    --warn: #e3b341; --warn-soft: #2e2716; --bad: #f47067; --bad-soft: #321b1a;
+    --code: #262b33; --thumb: #3a414b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171b; --card: #1c2026; --text: #e6e9ed; --muted: #9aa4b0; --line: #2c323a;
+  --accent: #6ea1ff; --accent-soft: #1f2a3d; --ok: #4cc184; --ok-soft: #1b2e24;
+  --warn: #e3b341; --warn-soft: #2e2716; --bad: #f47067; --bad-soft: #321b1a;
+  --code: #262b33; --thumb: #3a414b;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; display: grid; grid-template-columns: 230px 1fr; gap: 28px; }
+nav { position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow: auto; }
+nav a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: .95rem; }
+nav a:hover { background: var(--accent-soft); color: var(--text); }
+nav .brand { font-weight: 650; color: var(--text); padding: 6px 10px 12px; }
+main { min-width: 0; }
+header h1 { margin: 0 0 6px; font-size: 1.9rem; line-height: 1.25; }
+header p { margin: 0; color: var(--muted); }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; margin-top: 22px; }
+section h2 { margin: 0 0 6px; font-size: 1.3rem; }
+section h3 { margin: 22px 0 6px; font-size: 1.05rem; }
+.lead { color: var(--muted); margin: 0 0 14px; }
+.note { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 8px; margin: 14px 0; }
+.note.warn { border-color: var(--warn); background: var(--warn-soft); }
+.note.bad { border-color: var(--bad); background: var(--bad-soft); }
+.note.ok { border-color: var(--ok); background: var(--ok-soft); }
+code { font: .88em ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.block { position: relative; margin: 10px 0; }
+.block .label { font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
+pre { margin: 0; background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font: .86rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
+.copy { position: absolute; top: 26px; right: 8px; font: inherit; font-size: .78rem; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.copy.done { color: var(--ok); border-color: var(--ok); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 16px; }
+label { display: block; font-size: .88rem; color: var(--muted); }
+input, select { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input.invalid { border-color: var(--bad); }
+.err { color: var(--bad); font-size: .82rem; min-height: 1.1em; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin: 4px 0 2px; }
+.seg button { font: inherit; font-size: .9rem; padding: 6px 14px; border: 0; background: var(--card); color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+td code { white-space: nowrap; }
+ol, ul { padding-left: 22px; }
+li { margin: 4px 0; }
+.small { font-size: .88rem; color: var(--muted); }
+.theme { float: right; font: inherit; font-size: .82rem; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
+.hidden { display: none; }
+@media (max-width: 860px) {
+  .wrap { grid-template-columns: 1fr; padding-top: 12px; }
+  nav { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 2px; }
+  nav .brand { width: 100%; }
+  section { padding: 18px 16px; }
+  .copy { top: 24px; }
+  /* Tables become stacked cards: each cell under its column's name. */
+  table, tbody, tr, td { display: block; width: 100%; }
+  thead { display: none; }
+  tr { border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; margin: 10px 0; }
+  tr.hidden { display: none; }
+  td { border: 0; padding: 4px 0; }
+  td::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  td code { white-space: normal; word-break: break-word; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Sections">
+  <div class="brand">servio-agent setup</div>
+  <a href="#start">Before you start</a>
+  <a href="#ssh">1. SSH to your server</a>
+  <a href="#checks">2. Checks</a>
+  <a href="#backups">3. Backup keys</a>
+  <a href="#cloudflare">4. Cloudflare (optional)</a>
+  <a href="#alerts">5. Alerts (optional)</a>
+  <a href="#env">6. The site's .env</a>
+  <a href="#rules">Golden rules</a>
+</nav>
+
+<main>
+<header>
+  <button class="theme" id="theme" type="button">Theme: auto</button>
+  <h1>Set up your laptop for servio-agent</h1>
+  <p>Everything you do once, before Claude can work on your servers. This page only <strong>makes text for you to copy</strong>: it runs nothing, sends nothing and saves nothing. What you type stays in this tab.</p>
+</header>
+
+<section id="start">
+  <h2>Before you start</h2>
+  <ul>
+    <li><strong>You run these steps yourself</strong>, in your own terminal, not through Claude. Claude never sees your keys, your server's address or its user: it only uses the short name (alias) you give the server.</li>
+    <li><strong>Windows: use Git Bash</strong> (Start menu → "Git Bash"), the shell Claude Code uses. Not PowerShell or cmd: if WSL is installed, <code>bash</code> there is <em>WSL's</em> bash, a different Linux with its own <code>~/.ssh</code>. A check that passes there proves nothing for Claude.</li>
+    <li>In Git Bash, <strong>paste with Shift+Insert</strong> or right-click → Paste. Ctrl+V doesn't paste there.</li>
+  </ul>
+  <div class="note"><strong>You need:</strong> Claude Code with the plugin installed (<code>/plugin</code> shows <code>servio-agent</code>), an Ubuntu 22.04, 24.04 or 26.04 server you can reach with SSH, and Git for Windows (for Git Bash) on Windows.</div>
+</section>
+
+<section id="ssh">
+  <h2>1. SSH to your server</h2>
+  <p class="lead">Fill in your server's details. The commands below update as you type.</p>
+
+  <div>
+    <span class="small">Your laptop:</span><br>
+    <div class="seg" role="group" aria-label="Your laptop">
+      <button type="button" data-os="win" aria-pressed="true">Windows</button>
+      <button type="button" data-os="mac" aria-pressed="false">macOS</button>
+      <button type="button" data-os="linux" aria-pressed="false">Linux</button>
+    </div>
+  </div>
+  <div style="margin-top:10px">
+    <span class="small">The key:</span><br>
+    <div class="seg" role="group" aria-label="The key">
+      <button type="button" data-key="new" aria-pressed="true">I'll make a new key</button>
+      <button type="button" data-key="provider" aria-pressed="false">My provider gave me a key file</button>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-top:16px">
+    <div><label for="f-alias">Alias (the name you'll use with Claude)</label><input id="f-alias" value="web1" autocomplete="off" spellcheck="false"><div class="err" id="e-alias"></div></div>
+    <div><label for="f-host">Server IP or hostname</label><input id="f-host" placeholder="203.0.113.10" autocomplete="off" spellcheck="false"><div class="err" id="e-host"></div></div>
+    <div><label for="f-user">SSH user</label><input id="f-user" value="root" autocomplete="off" spellcheck="false"><div class="err" id="e-user"></div></div>
+    <div><label for="f-port">Port</label><input id="f-port" value="22" inputmode="numeric" autocomplete="off"><div class="err" id="e-port"></div></div>
+    <div><label for="f-key">Key file name (in your .ssh folder)</label><input id="f-key" value="servio-key" autocomplete="off" spellcheck="false"><div class="err" id="e-key"></div></div>
+  </div>
+
+  <div id="k-new">
+    <h3>a. Make the key (on your laptop, never on the server)</h3>
+    <p class="small">No passphrase: the scripts can't type one. <span class="os-win">On Windows, Git Bash's ssh doesn't use Windows' ssh-agent, so a passphrase would make every connection fail.</span> Keep this key only for these servers.</p>
+    <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span></div><pre id="o-keygen"></pre></div>
+    <p class="small">Then put the <strong>public</strong> half on the server: paste the <code>.pub</code> file's line into your provider's "SSH keys" field when you create the server, or, if you can already log in with a password:</p>
+    <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span> (asks for the server's password once)</div><pre id="o-copyid"></pre></div>
+  </div>
+  <div id="k-provider" class="hidden">
+    <h3>a. Put the provider's key file in your .ssh folder</h3>
+    <p class="small">Keep its name and extension (often <code>.pem</code>). The provider already put its public half on the server. Check it's a private key:</p>
+    <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span></div><pre id="o-keycheck"></pre></div>
+  </div>
+
+  <h3>b. Lock the key to your user</h3>
+  <p class="small">ssh refuses a private key other users could read ("UNPROTECTED PRIVATE KEY FILE").</p>
+  <div class="block os-win"><div class="label">PowerShell</div><pre id="o-perm-win"></pre></div>
+  <div class="block os-unix hidden"><div class="label">Terminal</div><pre id="o-perm-unix"></pre></div>
+
+  <h3>c. Add the alias to your SSH config</h3>
+  <p class="small os-win">Open it with <code>notepad $HOME\.ssh\config</code> in PowerShell. The file has <strong>no extension</strong>: if Notepad saves <code>config.txt</code>, rename it (<code>Rename-Item $HOME\.ssh\config.txt config</code>). Add this block (one per server):</p>
+  <p class="small os-unix hidden">Add this block to <code>~/.ssh/config</code> (one per server; create the file if it's missing, then <code>chmod 600 ~/.ssh/config</code>):</p>
+  <div class="block"><div class="label">~/.ssh/config</div><pre id="o-config"></pre></div>
+
+  <h3>d. Connect once by hand</h3>
+  <p class="small">The first time, ssh shows a <code>SHA256:…</code> fingerprint and asks "Are you sure you want to continue connecting?". Compare it with your provider's panel if it shows one, then type <code>yes</code>. From now on ssh checks it every time, and the scripts stop if it ever changes.</p>
+  <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span></div><pre id="o-first"></pre></div>
+  <p class="small">Want: <code>sudo works</code>. A password prompt means this user has no passwordless sudo: use <code>root</code>, or give it <code>NOPASSWD</code> sudo.</p>
+
+  <h3>e. Check it works the way Claude connects</h3>
+  <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span></div><pre id="o-batch"></pre></div>
+  <p class="small">Want: <code>OK</code>, with no question asked. Then tell Claude: <em>"What's running on <span class="v-alias">web1</span>?"</em></p>
+</section>
+
+<section id="checks">
+  <h2>2. Checks</h2>
+  <p class="lead">Run each in <span class="os-win">Git Bash</span><span class="os-unix hidden">your terminal</span>. Most problems people hit are one of these.</p>
+  <table>
+    <thead><tr><th>Check</th><th>Command</th><th>Good</th><th>If not</th></tr></thead>
+    <tbody>
+      <tr class="os-win"><td>It's Git Bash, not WSL</td><td><code>uname -s</code></td><td><code>MINGW64_NT-…</code></td><td><code>Linux</code> means WSL: open the <strong>Git Bash</strong> app instead</td></tr>
+      <tr><td>The server, without questions</td><td><code>ssh -o BatchMode=yes <span class="v-alias">web1</span> 'echo OK'</code></td><td><code>OK</code></td><td>"Permission denied": wrong <code>IdentityFile</code>, a passphrase, or the public key isn't on the server. "Host key verification failed": do step 1d first</td></tr>
+      <tr><td>Passwordless sudo</td><td><code>ssh <span class="v-alias">web1</span> 'sudo -n true &amp;&amp; echo yes'</code></td><td><code>yes</code></td><td>use <code>root</code>, or a <code>NOPASSWD</code> sudoers rule</td></tr>
+      <tr><td>perl (the guard needs it)</td><td><code>perl -e 'print "perl-OK\n"'</code></td><td><code>perl-OK</code></td><td><span class="os-win">it comes with Git for Windows: reinstall Git</span><span class="os-unix hidden">install perl</span>. Without it, the guard asks about every command</td></tr>
+      <tr><td>age (backups)</td><td><code>age --version</code></td><td>a version like <code>v1.2.1</code></td><td><span class="os-win"><code>winget install --id FiloSottile.age</code> in PowerShell, then a NEW Git Bash</span><span class="os-mac hidden"><code>brew install age</code></span><span class="os-linux hidden"><code>sudo apt install age</code></span></td></tr>
+      <tr><td>gh (optional: CI status)</td><td><code>gh auth status</code></td><td>"Logged in to github.com"</td><td><code>gh auth login</code> (only needed for "did CI pass?")</td></tr>
+      <tr><td>The guard is on</td><td>ask Claude: <em>"Run <code>ssh <span class="v-alias">web1</span> uptime</code>"</em></td><td>a permission prompt with "reaches a server WITHOUT the reviewed scripts"</td><td>no prompt at all: the guard isn't running. Start a new chat after installing or updating the plugin</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="backups">
+  <h2>3. Backup keys (age)</h2>
+  <p class="lead">Backups are encrypted <strong>on the server</strong> for your public key and saved on <strong>your laptop</strong> in <code>~/ServioBackups/</code>. Only your private key can open them.</p>
+  <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span>: once</div><pre id="o-age"></pre></div>
+  <ul>
+    <li>The last line prints one <code>age1…</code> line: your <strong>public</strong> key. Safe to share.</li>
+    <li><code>age-keygen -o</code> <strong>refuses to overwrite</strong> an existing key ("The file exists"). That's good: a new key would lock you out of every backup made for the old one.</li>
+    <li><strong>Keep a copy of <code>~/.config/servio/age-key.txt</code></strong> somewhere safe (a password manager). Lose it and every backup is lost too.</li>
+    <li><strong>A teammate</strong> makes their own key on their laptop and sends you only their <code>age1…</code> line; add it as a new line in <code>recipients.txt</code>. Only backups made after that include them.</li>
+  </ul>
+</section>
+
+<section id="cloudflare">
+  <h2>4. Cloudflare DNS (optional)</h2>
+  <p class="lead">Only if your domains' DNS is on Cloudflare and you want Claude to create the records.</p>
+  <ol>
+    <li>Cloudflare → My Profile → <strong>API Tokens</strong> → Create Token → template <strong>"Edit zone DNS"</strong>, limited to your zone(s). Permissions: Zone → DNS → Edit, and Zone → Zone → Read.</li>
+    <li>Save it in a file, <strong>never in the chat</strong>:</li>
+  </ol>
+  <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span></div><pre id="o-cf"></pre></div>
+  <p class="small">The editor opens; paste the token as the only line, save, close. Then ask Claude: <em>"Point shop.example.com at <span class="v-alias">web1</span> with Cloudflare"</em>. After the first certificate, set Cloudflare → SSL/TLS to <strong>Full (strict)</strong>.</p>
+</section>
+
+<section id="alerts">
+  <h2>5. Alerts (optional)</h2>
+  <p class="lead">The server checks itself every 10 minutes and posts to Slack, Discord or Telegram when something breaks or recovers.</p>
+  <ul>
+    <li><strong>Slack:</strong> an "Incoming Webhook" for a channel. <strong>Discord:</strong> channel settings → Integrations → Webhooks. <strong>Telegram:</strong> a bot, as <code>https://api.telegram.org/bot&lt;token&gt;/sendMessage?chat_id=&lt;id&gt;</code>.</li>
+    <li>The URL is a secret (anyone with it can post to your channel). Save it in a file, never in the chat:</li>
+  </ul>
+  <div class="block"><div class="label">Git Bash<span class="os-unix hidden"> / Terminal</span></div><pre id="o-hook"></pre></div>
+  <p class="small">Then ask Claude: <em>"Send alerts from <span class="v-alias">web1</span> to our Slack"</em>.</p>
+</section>
+
+<section id="env">
+  <h2>6. The site's .env</h2>
+  <p class="lead">Every release links to one file on the server, <code>shared/.env</code>. Claude may handle plain settings; <strong>secrets are yours</strong>.</p>
+  <table>
+    <thead><tr><th>You want to</th><th>Do this</th></tr></thead>
+    <tbody>
+      <tr><td>See what's in it</td><td>ask Claude: <em>"Show the .env of shop.example.com"</em> (names; values of plain settings only)</td></tr>
+      <tr><td>Change plain settings (queue, debug, URL, Reverb…)</td><td>ask Claude: <em>"Set the queue to redis and APP_DEBUG to false on shop.example.com"</em></td></tr>
+      <tr><td>Make the APP_KEY</td><td>ask Claude: <em>"Make an APP_KEY for shop.example.com"</em> (made on the server, never shown)</td></tr>
+      <tr><td>Add ONE secret (an API key, a password)</td><td><strong>you</strong> run Claude's <code>env-secret.sh</code> command in your terminal: a hidden prompt (nothing appears while you paste)</td></tr>
+      <tr><td>Edit the whole file</td><td><strong>you</strong> run <code>env-edit.sh</code>: it opens in your editor; close the editor to send it</td></tr>
+    </tbody>
+  </table>
+  <div class="note warn"><strong>Never paste a secret into the chat.</strong> If you did, it's in the conversation now: make a new one (roll the token, regenerate the key) and set it with <code>env-secret.sh</code>.</div>
+</section>
+
+<section id="rules">
+  <h2>Golden rules</h2>
+  <ul>
+    <li><strong>Dry run first.</strong> Every change is shown as a dry run before it happens. No dry run? Say "dry run first".</li>
+    <li><strong>Read the permission prompt.</strong> It names the script, the site and the server. A prompt saying a command reaches a server "WITHOUT the reviewed scripts" means Claude left the safe path: usually decline.</li>
+    <li><strong>Secrets stay out of the chat:</strong> keys, passwords, tokens, webhook URLs. Files and hidden prompts are the way in.</li>
+    <li><strong>After updating the plugin, start a new chat.</strong> A running chat keeps the old plugin, and its guard may not run.</li>
+    <li><strong>Backups live on your laptop.</strong> Make one before risky changes: <em>"Back up the database of shop.example.com"</em>.</li>
+  </ul>
+  <p class="small">More: the plugin's <code>TUTORIAL.md</code> (your first site, step by step) and <code>README.md</code>.</p>
+</section>
+</main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var state = { os: "win", key: "new" };
+  // Guess the laptop from the browser (only to preselect a button: nothing is sent anywhere).
+  var ua = navigator.userAgent || "";
+  if (/Mac OS X|Macintosh/.test(ua)) state.os = "mac"; else if (/Linux|X11/.test(ua) && !/Android/.test(ua)) state.os = "linux";
+
+  // The same patterns the plugin checks (run.sh's host alias; plain user, port and file names).
+  var rules = {
+    alias: [/^[A-Za-z0-9_][A-Za-z0-9._-]{0,62}$/, "letters, digits, . _ - (no spaces)"],
+    host: [/^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$|^[0-9a-fA-F:]{2,39}$/, "an IP address or a hostname"],
+    user: [/^[a-z_][a-z0-9_-]{0,31}$/, "a Linux user name, like root or ubuntu"],
+    port: [/^(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$/, "1 to 65535"],
+    key: [/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, "a file name only, like servio-key or my-server.pem"]
+  };
+  function val(id, fallback) {
+    var el = document.getElementById("f-" + id), v = el.value.trim(), ok = v === "" || rules[id][0].test(v);
+    el.classList.toggle("invalid", !ok);
+    document.getElementById("e-" + id).textContent = ok ? "" : rules[id][1];
+    return ok && v !== "" ? v : fallback;
+  }
+  function set(id, text) { document.getElementById(id).textContent = text; }   // textContent: never HTML
+  function show(sel, on) { document.querySelectorAll(sel).forEach(function (el) { el.classList.toggle("hidden", !on); }); }
+
+  function render() {
+    var alias = val("alias", "web1"), host = val("host", "203.0.113.10"), user = val("user", "root"),
+        port = val("port", "22"), key = val("key", state.key === "new" ? "servio-key" : "my-server.pem");
+    var win = state.os === "win", keyPath = "~/.ssh/" + key;
+    document.querySelectorAll(".v-alias").forEach(function (el) { el.textContent = alias; });
+    show(".os-win", win); show(".os-unix", !win);
+    show(".os-mac", state.os === "mac"); show(".os-linux", state.os === "linux");
+    show("#k-new", state.key === "new"); show("#k-provider", state.key === "provider");
+
+    set("o-keygen", "mkdir -p ~/.ssh\nssh-keygen -t ed25519 -N \"\" -f " + keyPath + " -C \"servio " + alias + "\"");
+    set("o-copyid", "cat " + keyPath + ".pub | ssh " + (port !== "22" ? "-p " + port + " " : "") + user + "@" + host +
+        " \"mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys\"");
+    set("o-keycheck", "ssh-keygen -l -f " + keyPath + "     # shows the key's type (ED25519, RSA...): all work");
+    set("o-perm-win", "icacls $HOME\\.ssh\\" + key + " /inheritance:r /grant:r \"${env:USERNAME}:R\"");
+    set("o-perm-unix", "chmod 700 ~/.ssh && chmod 600 " + keyPath);
+    set("o-config",
+      "Host " + alias + "\n" +
+      "    HostName " + host + "\n" +
+      "    User " + user + "\n" +
+      "    Port " + port + "\n" +
+      "    IdentityFile " + keyPath + "\n" +
+      "    IdentitiesOnly yes");
+    set("o-first", "ssh " + alias + " 'sudo -n true && echo sudo works'");
+    set("o-batch", "ssh -o BatchMode=yes " + alias + " 'echo OK'");
+    set("o-age",
+      "mkdir -p ~/.config/servio ~/ServioBackups\n" +
+      "age-keygen -o ~/.config/servio/age-key.txt                       # your PRIVATE key: keep a copy safe\n" +
+      "age-keygen -y ~/.config/servio/age-key.txt >> ~/ServioBackups/recipients.txt\n" +
+      "cat ~/ServioBackups/recipients.txt                               # one age1... line");
+    // touch first: the file exists (and is 600) before anything is pasted into it.
+    function secretFile(name) {
+      var f = "~/.config/servio/" + name;
+      var open = win ? "notepad \"$(cygpath -w " + f + ")\"" : (state.os === "mac" ? "open -e " + f : "nano " + f);
+      return "mkdir -p ~/.config/servio\ntouch " + f + " && chmod 600 " + f + "\n" + open + "     # paste it as the only line, save, close";
+    }
+    set("o-cf", secretFile("cloudflare-token.txt"));
+    set("o-hook", secretFile("alert-webhook.txt"));
+  }
+
+  function pick(attr, value) {
+    state[attr] = value;
+    document.querySelectorAll("[data-" + attr + "]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-" + attr) === value)); });
+    render();
+  }
+  document.querySelectorAll("[data-os]").forEach(function (b) { b.addEventListener("click", function () { pick("os", b.getAttribute("data-os")); }); });
+  document.querySelectorAll("[data-key]").forEach(function (b) { b.addEventListener("click", function () { pick("key", b.getAttribute("data-key")); }); });
+  document.querySelectorAll("input").forEach(function (el) { el.addEventListener("input", render); });
+
+  // Each cell knows its column's name (shown above it on narrow screens).
+  document.querySelectorAll("table").forEach(function (table) {
+    var heads = Array.prototype.map.call(table.querySelectorAll("thead th"), function (th) { return th.textContent; });
+    table.querySelectorAll("tbody tr").forEach(function (tr) {
+      Array.prototype.forEach.call(tr.children, function (td, i) { td.setAttribute("data-label", heads[i] || ""); });
+    });
+  });
+
+  // A copy button on every code block.
+  document.querySelectorAll(".block").forEach(function (block) {
+    var b = document.createElement("button"); b.className = "copy"; b.type = "button"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var text = block.querySelector("pre").textContent;
+      function done() { b.textContent = "Copied"; b.classList.add("done"); setTimeout(function () { b.textContent = "Copy"; b.classList.remove("done"); }, 1400); }
+      function fallback() { var r = document.createRange(); r.selectNodeContents(block.querySelector("pre")); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selected: press Ctrl+C"; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    });
+    block.appendChild(b);
+  });
+
+  // Theme: auto -> light -> dark (this tab only: nothing is stored).
+  var themes = ["auto", "light", "dark"], t = 0, tb = document.getElementById("theme");
+  tb.addEventListener("click", function () {
+    t = (t + 1) % 3;
+    if (themes[t] === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", themes[t]);
+    tb.textContent = "Theme: " + themes[t];
+  });
+
+  pick("os", state.os);
+})();
+</script>
+</body>
+</html>
