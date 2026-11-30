@@ -248,7 +248,10 @@ into `shared/.env`: not on screen, not in your shell history, not in a file, not
 (same folder) downloads it into a private temp folder, opens it in your editor (VS Code, or
 Notepad / TextEdit / nano), and after you **close** it shows which key names changed, asks, and
 uploads it. If someone changed the file on the server meanwhile, it refuses instead of
-overwriting. The temp copy is deleted at the end.
+overwriting, keeps your copy in `~/.config/servio/env-edit/` (full path printed) and prints a
+`--retry` command: it puts your changes on top of the server's new version. Kept copies hold
+your secrets and stay until you delete them; the next `env-edit.sh` for that site reminds you.
+After a successful upload the working copy is deleted.
 
 Later deploys are just "deploy shop.example.com": the repository and branch are remembered on
 the server (in the live release). Want different deploy steps? Add `.servio/deploy.sh` to your

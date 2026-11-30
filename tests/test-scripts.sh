@@ -1515,6 +1515,31 @@ printf 'A=1\nB=2\nC=3\n' > "$T/old"; printf 'A=1\nB=changed-secret\nD=4\n' > "$T
 out="$(ee key_changes "$T/old" "$T/new"; echo "rc=$?")"
 [[ "$out" == *"Added:    D"* && "$out" == *"Changed:  B"* && "$out" == *"Removed:  C"* && "$out" == *"rc=3"* && "$out" != *changed-secret* ]] \
     && ok "env-edit: added / changed / removed key names, never a value; removal flagged" || bad "env-edit changes: $out"
+# --retry after "the server's file changed meanwhile": your changes go on top of its new version.
+printf 'A=1\nB=2\n# note\nC=3\n' > "$T/base"
+printf 'A=1\nB=mine\n# note\nD=4\n' > "$T/mine"                    # B changed, C removed, D added
+printf 'A=server\nB=2\n# note\nC=3\nE=5\n' > "$T/server"           # A changed, E added (by Claude)
+out="$(ee merge_changes "$T/base" "$T/mine" "$T/server" "$T/merged"; echo "rc=$?")"
+[[ "$out" == *"rc=0"* ]] && [ "$(cat "$T/merged")" = $'A=server\nB=mine\n# note\nE=5\nD=4' ] \
+    && ok "env-edit --retry: the server's changes kept, yours applied (changed, removed, added)" || bad "merge: $out / $(cat "$T/merged")"
+printf 'A=1\nB=theirs\n# note\nC=3\n' > "$T/server"
+out="$(ee merge_changes "$T/base" "$T/mine" "$T/server" "$T/merged"; echo "rc=$?")"
+[[ "$out" == *"B"* && "$out" == *"rc=4"* && "$out" != *theirs* && "$out" != *mine* ]] && ok "env-edit --retry: a key changed both ways stops it (name only)" || bad "merge clash: $out"
+printf 'A=1\nB=mine\n# note\nC=3\n' > "$T/server"
+out="$(ee merge_changes "$T/base" "$T/mine" "$T/server" "$T/merged"; echo "rc=$?")"
+[[ "$out" == *"rc=0"* ]] && ok "env-edit --retry: the same change on both sides is no clash" || bad "merge same: $out"
+# A kept copy: one known folder, its FULL path printed, and the full command to send it again.
+grep -q 'KEEP_DIR="${SERVIO_ENV_EDIT_DIR:-$HOME/.config/servio/env-edit}"' "$S/env-edit.sh" \
+    && grep -q 'echo "  $(native_path "$work")"' "$S/env-edit.sh" && grep -q 'bash \\"$SCRIPTS_DIR/env-edit.sh\\" $host $domain --retry \\"$work\\"' "$S/env-edit.sh" \
+    && ok "env-edit: a kept copy is in ~/.config/servio/env-edit, shown by its full path, with the full --retry command" || bad "env-edit kept path"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
+    [ "$(ee unix_path 'C:\Users\x\.config\servio\env-edit\a')" = "/c/Users/x/.config/servio/env-edit/a" ] && ok "env-edit --retry accepts a Windows path" || bad "unix_path: $(ee unix_path 'C:\Users\x')" ;;
+*)  [ "$(ee unix_path /home/x/a)" = "/home/x/a" ] && ok "env-edit --retry: a Unix path stays as it is" || bad "unix_path unix" ;;
+esac
+mkdir -p "$T/keep/web1_shop.example.com_20261130-101500"; printf 'A=1\n' > "$T/keep/web1_shop.example.com_20261130-101500/env"
+out="$( (ENV_EDIT_SOURCE_ONLY=1; source "$S/env-edit.sh"; KEEP_DIR="$T/keep"; host=web1; domain=shop.example.com; leftovers < /dev/null) 2>&1)"
+[[ "$out" == *"Unsent edits of shop.example.com"* && "$out" == *"web1_shop.example.com_20261130-101500"* && "$out" == *"--retry"* ]] \
+    && ok "env-edit: leftovers of the same site are listed on the next run, with the --retry command" || bad "leftovers: $out"
 
 echo "== run.sh refuses bad input before any ssh (exit 2)"
 refuse() { FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" "$@" >/dev/null 2>&1; local rc=$?

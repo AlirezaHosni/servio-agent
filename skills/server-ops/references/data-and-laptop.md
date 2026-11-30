@@ -29,7 +29,10 @@ or print secrets).
 - **Several changes, or a look at the whole file:**
   `bash ${CLAUDE_PLUGIN_ROOT}/skills/server-ops/scripts/env-edit.sh <host> <domain>`, also run by
   the user: the file opens in their editor (VS Code, Notepad, TextEdit or nano), and only key
-  names are shown back. If the server's file changed meanwhile, the upload is refused.
+  names are shown back. If the server's file changed meanwhile, the upload is refused and their
+  copy is kept in `~/.config/servio/env-edit/`; the script prints the full `--retry` command,
+  which applies their changes on top of the server's new version (a key changed both ways
+  stops it). Kept copies hold secrets and aren't deleted by themselves: the next run lists them.
 - You can't run `env-secret.sh`, `env-edit.sh` or `env.sh get|secret|put`: the guard denies
   them, and they refuse without a terminal. Don't try another way (ssh, cat, sed).
 

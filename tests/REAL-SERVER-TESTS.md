@@ -306,7 +306,13 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
       Then: break a line on purpose (`TEST THREE=x`, a space in the name) → "Line(s) N aren't
       KEY=value", offered to reopen. And: start env-edit.sh, meanwhile have Claude set a plain
       setting, then save and close → refused ("changed since you downloaded it"), nothing
-      overwritten; the edited copy kept, `--retry` after re-running works.
+      overwritten. Pass if: the kept copy is shown by its FULL path
+      (`C:\Users\…\.config\servio\env-edit\<host>_<domain>_<time>` on Windows) and the full
+      `--retry` command is printed; running that command applies your change on top of the
+      server's new version ("your changes are applied on top…"), and both changes are in the
+      file afterwards (`env.sh show`). A key changed both by you and by Claude → stopped, names
+      only. Leave one copy unsent: the next `env-edit.sh` for that site lists it and offers to
+      delete it.
 - [ ] Say: "Fix the permissions of shop.example.com." Dry run counts; real run; PASS checks.
       Make one file root-owned first (`sudo touch …/shared/storage/x; sudo chown root …`) to see
       it fixed.
