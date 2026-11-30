@@ -26,6 +26,7 @@ server (66) and the tutorial (42) updated. Numbers are the items below.
 | **v0.6** ✅ built (not yet run on a real server) | Data and server care | **A** MySQL 8 + Redis in provision (decided 2026-11-23: MySQL 8 only, Ubuntu's package) · 18 database setup · **B** 19 database backup to the laptop (age-encrypted) · 64 file backup (uploads, age-encrypted) · **C** 32 restore (fresh backup first; or into a new database) · **D** 23 change PHP version · 59 apply PHP-FPM sizing · **E** 25 package updates · 53 harden a server · 74 reboot · **F** 76 alerts · docs |
 | **v0.7** ✅ built (not yet run on a real server) | Cloudflare DNS (decided 2026-11-24: only this; the rest of v0.7 and v0.8 moved to Later) | 80 Cloudflare DNS: records proxied by default, A plus AAAA when the server has IPv6, removal offered after a site is deleted |
 | **v0.8** ✅ built (not yet run on a real server) | Ubuntu 26.04 support (decided 2026-11-26) | **A** PHP from packages.sury.org: the ondrej/php PPA is frozen (all Ubuntu versions; provision moves old servers over; inventory, security-check and updates flag it) · **B** 26.04: Valkey instead of Redis, MySQL 8.4, sudo-rs, rust-coreutils, NodeSource pin, nginx `http2 on` · **C** docs, version 0.8.0 |
+| **v0.9** (planned) | A UI that only shows (decided 2026-12-01) | 88 setup page (SSH config builder, checks, age keys, tokens, the `.env` tools) · 90 machine lines from the read-only scripts · 89 server report (a static HTML snapshot, problems first). Nothing in it acts: changes stay in chat |
 | **Later** | Approach B and the rest | 79 push-to-deploy (moved out of v0.7) · Docker mode: 27 install Docker, 28 dockerize a project (FrankenPHP), 29 Docker site, 30 Docker deploy, 63 compose review (was v0.8) · Servio as an MCP server (see "Approach B notes"), backups stored by Servio (65), 87 automatic nightly backups to S3 (until Servio does 65), limited sudo (83), "Not in this project" items |
 | **Later, if needed** | Big-team items (dropped 2026-11-23: a small team with 2-3 servers, each mixing live and non-live sites) | 67 read-only mode · 81 server tiers · 82 personal users · 71 team SSH keys · the real test server in CI (66) · 85 add deploy keys to GitHub with `gh` · 61 TLS check from outside · 62 nginx config review (both moved out of v0.4) · 73 redirects · 17 HSTS switch · maintenance mode around deploys (moved out of v0.5) · 24 firewall rules · 19 restore drill in Docker (moved out of v0.6) |
 
@@ -501,6 +502,48 @@ Docker rules (in the skill and checked by the scripts):
     `claude plugin validate`. **Later, if needed** (dropped 2026-11-23 for a small team): a real
     test server in CI (Ubuntu 22.04 and 24.04 containers with SSH, running provision, create,
     deploy, rollback, delete). Until then the real-server check is the manual VPS run (v0.1.1).
+
+**The plugin's UI** (decided 2026-12-01, from real-server testing: beginners got stuck in setup,
+and a server's state is hard to see in chat replies). **The UI only shows, it never acts:** every
+change still goes through chat, a dry run and the guard. No web server, no buttons that run
+anything, no secrets: pages are static HTML files opened in a browser. Anything interactive
+(editing `.env`, deploy buttons, live graphs, saved connections, a team) belongs to Servio (decision
+7, approach B), which reuses the same scripts. Order: 88, then 90, then 89.
+
+88. **Setup page** (**planned, v0.9**): `docs/setup.html`, shipped with the plugin, one static page
+    for a beginner's first hour. It **generates text to copy**, never runs anything; nothing
+    leaves the browser (no network calls, no storage of what's typed):
+    - **SSH config builder:** alias, IP, user, key file name → the `~/.ssh/config` block, the
+      Windows `icacls` command for the key's permissions, and the first `ssh <alias>` (fingerprint)
+    - **Checks to copy**, each with what a good result looks like: Git Bash (not WSL `bash`),
+      `ssh <alias>` without a prompt, perl, age, `gh` (optional)
+    - **age keys:** `mkdir -p`, `age-keygen -o` (refuses to overwrite: good), `recipients.txt`, a
+      teammate's key, where to keep a copy of the private key
+    - **Cloudflare token and alerts webhook:** where to make them, which file (`chmod 600`), never
+      in the chat
+    - **The `.env` tools:** what to ask Claude (`env.sh`), what to run yourself (`env-secret.sh`,
+      `env-edit.sh`), Shift+Insert in Git Bash
+    - light and dark theme, works offline; the TUTORIAL's step 2 links to it.
+89. **Server report** (**planned, v0.9**): `report.sh <host> [domain]` on the laptop runs **only
+    read-only scripts** and writes ONE static HTML snapshot, e.g.
+    `~/ServioReports/<host>-<time>.html` (`600`, outside any repo):
+    - **Problems first** (certificates expiring, failed services, a stale or missing backup, the
+      old PPA, a suspended site), each with **the sentence to say to Claude** (a copy button)
+    - the server: Ubuntu version, PHP versions, MySQL / Redis, disk, memory, load
+    - per site: PHP, HTTPS and expiry, the names (aliases, www), live commit and branch, workers
+      and scheduler, suspended or not
+    - deploy history (with commits), security check (PASS / WARN / FAIL)
+    - backups on **this laptop** per site: newest, how many, size (from `backup.sh list`)
+    - "**as of** <time>" at the top: a snapshot, not live
+    Nothing the scripts don't already show (masked, no secrets). The guard may allow `report.sh`
+    without a prompt (read-only scripts only, through the exact `run.sh` form); Claude makes it
+    on request ("make a report of web1") and gives the file's path.
+90. **Machine lines from the read-only scripts** (**planned, v0.9**, needed by 89 and later by
+    Servio): inventory, health, site-details, security-check and deploy-history also print
+    `SERVIO_<THING>=<value>` lines (some already do: `SERVIO_JOB_ID`, `SERVIO_CERTIFICATE_EXPIRES`),
+    one fact per line, values checked against a pattern. The report reads those instead of
+    guessing from text meant for people; the text output stays as it is. Tested with the existing
+    fixtures (56).
 
 ## Not in this project (on purpose)
 
