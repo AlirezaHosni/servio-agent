@@ -809,6 +809,23 @@ conf="$( (source "$S/lib.sh"; LETSENCRYPT_DIR=/etc/letsencrypt; SITE_ALIASES="sh
 conf="$( (source "$S/lib.sh"; SITE_SUSPENDED=1; nginx_http_config shop.example.com /x/current/public 8.4) 2>&1)"
 [[ "$conf" == *"# servio-suspended: yes"* && "$conf" == *"return 503;"* && "$conf" == *"error_page 503 /suspended.html;"* && "$conf" != *"fastcgi_pass"* && "$conf" == *"acme-challenge"* ]] \
     && ok "suspended: nginx answers 503 itself, no PHP, certificate checks still work" || bad "suspended: $conf"
+# FINDING 17: a suspended site's root and PHP must still be readable (resume, deploy, every script).
+SU="$T/su"; mkdir -p "$SU/nginx/sites-available"
+sudir="$( (source "$S/lib.sh"; HOME_BASE="$SU/home"; site_dir shop.example.com) )"
+mkdir -p "$sudir/current/public"
+(source "$S/lib.sh"; HOME_BASE="$SU/home"; SITE_SUSPENDED=1; nginx_http_config shop.example.com "$sudir/current/public" 8.3) > "$SU/nginx/sites-available/shop.example.com"
+grep -q "# servio-site-root: $sudir/current/public" "$SU/nginx/sites-available/shop.example.com" && grep -q "# servio-site-php: 8.3" "$SU/nginx/sites-available/shop.example.com" \
+    && ok "suspended config keeps the site's root and PHP version as servio-site-* lines" || bad "suspended keeps: $(cat "$SU/nginx/sites-available/shop.example.com")"
+out="$( (source "$S/lib.sh"; HOME_BASE="$SU/home"; NGINX_DIR="$SU/nginx"; read_site_settings shop.example.com; echo "web=$SITE_WEB_DIR php=$SITE_PHP root=$SITE_ROOT s=$SITE_SUSPENDED") 2>&1)"
+[ "$out" = "web=public php=8.3 root=$sudir/current/public s=1" ] && ok "read_site_settings works on a suspended site (resume and deploy no longer fail)" || bad "suspended read: $out"
+# A site suspended before those lines existed (only the 503 block): rescued from the usual layout.
+printf '# Managed by Servio.\n# servio-suspended: yes\nserver {\n    root /var/www/servio-suspended;\n    location / { return 503; }\n}\n' > "$SU/nginx/sites-available/shop.example.com"
+mkdir -p "$SU/php/8.4/fpm/pool.d"; touch "$SU/php/8.4/fpm/pool.d/$( (source "$S/lib.sh"; site_user shop.example.com) ).conf"
+out="$( (source "$S/lib.sh"; HOME_BASE="$SU/home"; NGINX_DIR="$SU/nginx"; PHP_ETC_DIR="$SU/php"; read_site_settings shop.example.com; echo "web=$SITE_WEB_DIR php=$SITE_PHP") 2>&1)"
+[ "$out" = "web=public php=8.4" ] && ok "an older suspended config: root from the release layout, PHP from the site's only pool" || bad "suspended legacy: $out"
+# Resume renders the normal site again from those settings.
+conf="$( (source "$S/lib.sh"; SITE_SUSPENDED=0; nginx_http_config shop.example.com "$sudir/current/public" 8.4) 2>&1)"
+[[ "$conf" == *"root $sudir/current/public;"* && "$conf" == *"fastcgi_pass unix:/run/php/php8.4-fpm-"* && "$conf" != *"servio-site-root"* ]] && ok "resumed config: the site's root and PHP pool are back" || bad "resume conf"
 # Round trip: what a config says is read back, odd values dropped.
 (source "$S/lib.sh"; SITE_ALIASES="shop.example.org a.example.net" SITE_WWW="www.shop.example.com" SITE_SUSPENDED=1; nginx_http_config shop.example.com /x/current/public 8.4) > "$T/ngx5/sites-available/shop.example.com"
 out="$( (source "$S/lib.sh"; NGINX_DIR="$T/ngx5"; read_site_meta shop.example.com; echo "a=[$SITE_ALIASES] w=[$SITE_WWW] s=$SITE_SUSPENDED n=[$(certificate_names shop.example.com)]") 2>&1)"

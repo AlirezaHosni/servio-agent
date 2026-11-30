@@ -502,6 +502,15 @@ read_site_settings() {
     [ -f "$file" ] || die_state "No nginx config for $domain at $file. Create the site first."
     require_managed_config "$domain"
     root="$(awk -v prefix="$dir/" '$1 == "root" && index($2, prefix) == 1 { sub(/;$/, "", $2); print $2; exit }' "$file")"
+    # A suspended site's config serves the 503 page instead (FINDING 17): its root and PHP
+    # version are kept as `# servio-site-root:` / `# servio-site-php:` lines for resume, deploy
+    # and every other script.
+    [ -n "$root" ] || root="$(sed -n 's/^[[:space:]]*# servio-site-root: //p' "$file" | head -n 1)"
+    [ -z "$root" ] || [[ "$root" == "$dir/"* ]] || root=""
+    # Suspended before those lines existed: the release layout's usual root, if it's there.
+    if [ -z "$root" ] && grep -qx '# servio-suspended: yes' "$file" && [ -d "$dir/current/public" ]; then
+        root="$dir/current/public"
+    fi
     [ -n "$root" ] || die_state "Couldn't find the site's root line in $file (or it isn't in $dir)."
     SITE_WEB_DIR="${root#"$dir/"}"
     # Release layout (v0.5): the root is <site>/current/<web dir>.
@@ -510,6 +519,11 @@ read_site_settings() {
     read_site_meta "$domain"
     # The site's own pool socket: /run/php/php<version>-fpm-<user>.sock
     SITE_PHP="$(grep -oE 'unix:/run/php/php[0-9]+\.[0-9]+-fpm-[a-z0-9_]+\.sock' "$file" | head -n 1 | sed -E 's#.*/php([0-9]+\.[0-9]+)-fpm-.*#\1#' || true)"
+    [ -n "$SITE_PHP" ] || SITE_PHP="$(sed -n 's/^[[:space:]]*# servio-site-php: //p' "$file" | head -n 1)"
+    # Suspended before those lines existed: the PHP version of the site's only pool.
+    if [ -z "$SITE_PHP" ] && [ "$SITE_SUSPENDED" -eq 1 ] && [ "$(wc -w <<< "$(site_pool_versions "$domain")")" -eq 1 ]; then
+        SITE_PHP="$(site_pool_versions "$domain")"
+    fi
     validate_web_dir "$SITE_WEB_DIR"
     validate_php "$SITE_PHP"
 }
@@ -658,6 +672,9 @@ nginx_suspended_block() {
     cat <<NGINX
 
     # Suspended (suspend-site.sh): the app isn't touched; nginx answers every request itself.
+    # The site's own settings, kept for resume and deploy (read_site_settings reads them):
+    # servio-site-root: $2
+    # servio-site-php: $3
     root $SUSPENDED_ROOT;
     error_page 503 /suspended.html;
     location = /suspended.html { internal; }
@@ -672,7 +689,7 @@ NGINX
 
 # The served part: the site, or the suspended page.
 nginx_served_block() {
-    if [ "$SITE_SUSPENDED" -eq 1 ]; then nginx_suspended_block "$1"; else nginx_site_block "$@"; fi
+    if [ "$SITE_SUSPENDED" -eq 1 ]; then nginx_suspended_block "$@"; else nginx_site_block "$@"; fi
 }
 
 # $1 domain, $2 web root, $3 PHP version
