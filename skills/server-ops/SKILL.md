@@ -226,11 +226,11 @@ alerts (`alert-webhook.sh` on the laptop, then `alerts.sh on|off|test|status`).
 
 ### Databases, backups, restore, linked projects, CI status, Cloudflare DNS
 **Read `${CLAUDE_PLUGIN_ROOT}/skills/server-ops/references/data-and-laptop.md` first**, then
-follow it. Covers: a site's MySQL database (`database.sh`), encrypted backups to the laptop
-(`backup.sh`, which runs `backup-db.sh` / `backup-files.sh`), restoring a database
-(`restore.sh`, which runs `restore-db.sh`; `live` mode needs the typed domain), `.servio.json`
-project links (`project-link.sh`), CI status before a deploy (`ci-status.sh`) and Cloudflare
-DNS records (`dns.sh`, which asks the server `server-ip.sh`).
+follow it. MySQL (`database.sh`); backups (`backup.sh` runs `backup-db.sh` / `backup-files.sh`):
+they live ONLY on the laptop (`backup.sh list`), never search a server for them or mysqldump
+yourself; restore (`restore.sh` runs `restore-db.sh`; `live` needs the typed domain); links
+(`project-link.sh`), CI (`ci-status.sh`), Cloudflare DNS (`dns.sh`, `server-ip.sh`). Anything not
+covered there: stop and ask, don't improvise with ssh.
 
 ### Deploy a site
 1. Ask for the host, domain, branch, and (first deploy only) the repository
