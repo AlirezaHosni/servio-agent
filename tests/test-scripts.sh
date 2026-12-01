@@ -1531,7 +1531,8 @@ out="$( (source "$S/lib.sh"; NGINX_PID_FILE="$T/none.pid"; systemctl() { echo re
 echo "== fix-permissions: symlinks (always 777) aren't counted as open to other users"
 [ "$(grep -c '! -type l -perm /o+rwx' "$S/fix-permissions.sh" || true)" = 2 ] \
     && ok "both counts (before and after) skip symlinks" || bad "a world-readable count still sees symlinks"
-mkdir -p "$T/fp/releases/r1"; chmod 750 "$T/fp/releases/r1"
+# Every folder 750, as fix-permissions leaves them: the default 755 is open to others and would be counted.
+mkdir -p "$T/fp/releases/r1"; chmod 750 "$T/fp" "$T/fp/releases" "$T/fp/releases/r1"
 ln -s releases/r1 "$T/fp/current" 2>/dev/null
 if [ -L "$T/fp/current" ]; then
     n="$(find "$T/fp" ! -type l -perm /o+rwx -printf '.' 2>/dev/null | wc -c)"
