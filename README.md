@@ -1,6 +1,7 @@
 # servio-agent
 
 [![CI](https://github.com/AlirezaHosni/servio-agent/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AlirezaHosni/servio-agent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Manage your Laravel servers by talking to your AI coding agent. Ask in plain words and it
 provisions a fresh Ubuntu server, creates a site, deploys it from git with zero downtime, gives
@@ -244,3 +245,9 @@ purpose and what counts as a pass.
 - Supervisor is installed (it will run queue workers)
 - custom deploy steps: put `.servio/deploy.sh` in the repository (runs as the site's user in the
   site folder); otherwise `composer install`, `artisan migrate --force` and `artisan optimize`
+
+## License
+
+[MIT](LICENSE): use it, change it and share it, also commercially; keep the copyright notice.
+It comes without any warranty: it runs commands as root on your servers, so try it on a
+throwaway server first and read what you approve.
