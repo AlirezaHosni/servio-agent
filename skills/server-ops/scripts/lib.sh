@@ -173,6 +173,24 @@ check_warn() { CHECK_WARN=$((CHECK_WARN + 1)); echo "  WARN          $1${2:+: $2
 check_fail() { CHECK_FAIL=$((CHECK_FAIL + 1)); echo "  FAIL          $1${2:+: $2}"; }
 check_na()   { CHECK_NA=$((CHECK_NA + 1));     echo "  NOT ASSESSED  $1${2:+: $2}"; }
 
+# ---------------------------------------------------------------------------------------------
+# Machine lines (item 90): facts for report.sh (and later Servio), one per line, at the END of a
+# read-only script's output, after the text meant for people:  SERVIO_<THING>=<value>
+# Values are cleaned (printable characters only, at most 300) so they're safe to parse and show.
+# Per-site lines follow a SERVIO_SITE=<domain> line and belong to that site.
+# ---------------------------------------------------------------------------------------------
+MACHINE_LINES=()
+machine_line() { # <THING> <value>
+    local v="${2-}"
+    v="$(printf '%s' "$v" | tr -d '\000-\037\177' | cut -c1-300)"
+    MACHINE_LINES+=("SERVIO_$1=$v")
+}
+machine_lines_report() {
+    [ "${#MACHINE_LINES[@]}" -gt 0 ] || return 0
+    step "Machine lines (for report.sh; the summary is above)"
+    printf '%s\n' "${MACHINE_LINES[@]}"
+}
+
 # Print the summary line; return 1 if anything FAILED (the caller decides what that means).
 check_summary() {
     echo "  Result: $CHECK_PASS passed, $CHECK_WARN warnings, $CHECK_FAIL failed, $CHECK_NA not assessed"

@@ -264,7 +264,7 @@ inv="$(source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/inventory.sh
        runuser() { shift 3; "$@"; }                    # runuser -u <user> -- cmd  ->  cmd
        id() { [ "$1" = "$(site_user shop.example.com)" ]; }   # only shop.example.com's user exists
        current_release() { [ "$1" = shop.example.com ] && echo 20261120-100000-abc1234; return 0; }
-       { sites_report; problems_report; } 2>&1)"; rc=$?
+       { sites_report; problems_report; machine_lines_report; } 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "inventory's site report runs to the end (exit 0)" || bad "sites_report exit $rc: $inv"
 section() { printf '%s\n' "$inv" | sed -n "/^- $1\$/,/^\$/p"; }
 shop="$(section shop.example.com)"
@@ -284,12 +284,28 @@ static="$(section static.example.com)"
 [[ "$inv" == *"- default (not a Servio site)"* ]] && ok "nginx's 'default' is listed, not inspected" || bad "default: $inv"
 [[ "$inv" != *"ERROR"* ]] && ok "no errors in the report" || bad "errors in report: $inv"
 
-probs="$(printf '%s\n' "$inv" | sed -n '/^==> Problems$/,$p')"
+probs="$(printf '%s\n' "$inv" | sed -n '/^==> Problems$/,/^==> Machine lines/p')"
 for want in "shop.example.com: its PHP 8.4 pool is configured but NOT running" "evil.example.com: no site user" "evil.example.com: never deployed"; do
     [[ "$probs" == *"$want"* ]] && ok "problems: $want" || bad "problems lack '$want': $probs"
 done
 [[ "$probs" != *"static.example.com"* && "$probs" != *"certificate"* ]] \
     && ok "problems: nothing about the hand-made site, no certificate warning (30 days left)" || bad "problems: $probs"
+
+# Machine lines (item 90): the same facts, one per line, for report.sh.
+ml="$(printf '%s\n' "$inv" | sed -n '/^==> Machine lines/,$p')"
+shopml="$(printf '%s\n' "$ml" | sed -n '/^SERVIO_SITE=shop.example.com$/,/^SERVIO_SITE_SCHEDULER/p')"
+for want in "SERVIO_SITE_MANAGED=yes" "SERVIO_SITE_PHP=8.4" "SERVIO_SITE_POOL=down" "SERVIO_SITE_HTTPS=yes" "SERVIO_SITE_COMMIT=abc1234" "SERVIO_SITE_BRANCH=main" "SERVIO_SITE_RELEASE=20261120-100000-abc1234" "SERVIO_SITE_LARAVEL=13.2.1" "SERVIO_SITE_ENV=present" "SERVIO_SITE_SUSPENDED=no"; do
+    printf '%s\n' "$shopml" | grep -qx "$want" || bad "machine lines lack '$want': $shopml"
+done
+printf '%s\n' "$shopml" | grep -qE '^SERVIO_SITE_CERT_EXPIRES=[0-9]{4}-[0-9]{2}-[0-9]{2}$' && ok "machine lines: shop.example.com's facts, certificate date included" || bad "machine cert: $shopml"
+printf '%s\n' "$ml" | grep -qx "SERVIO_PROBLEM=evil.example.com: never deployed" && ok "machine lines: each problem as SERVIO_PROBLEM" || bad "machine problems: $ml"
+evilml="$(printf '%s\n' "$ml" | sed -n '/^SERVIO_SITE=evil.example.com$/,/^SERVIO_SITE_SCHEDULER/p')"
+printf '%s\n' "$evilml" | grep -qx "SERVIO_SITE_BRANCH=" && printf '%s\n' "$evilml" | grep -qx "SERVIO_SITE_COMMIT=not deployed" \
+    && ok "machine lines: a site never deployed has no branch (not the previous site's)" || bad "machine branch leak: $evilml"
+! printf '%s\n' "$ml" | grep -q IGNORE && ok "machine lines: the injected 'version' isn't in them either" || bad "machine injection: $ml"
+[ "$(printf '%s\n' "$ml" | grep -vcE '^(==> Machine lines.*|SERVIO_[A-Z_]+=.*)$' || true)" = 0 ] && ok "machine lines: nothing but SERVIO_<THING>=value lines" || bad "machine format: $ml"
+out="$( (source "$S/lib.sh"; machine_line X "$(printf 'a\tb\001c\nd')"; machine_lines_report) )"
+[[ "$out" == *"SERVIO_X=abcd"* ]] && ok "machine_line: control characters removed (one clean line)" || bad "machine_line clean: $out"
 
 echo "== health.sh: checks and likely cause, on fake files (items 4, 10, 57)"
 hl() { (source "$S/lib.sh"; source <(sed '/^servio_run "\$@"$/d' "$S/health.sh"); "$@"; echo "DIAG disk=$DIAG_DISK inodes=$DIAG_INODES oom=$DIAG_OOM mem=$DIAG_MEMORY load=$DIAG_LOAD") 2>&1; }
@@ -710,6 +726,11 @@ out="$(dh history_from_log shop.example.com "$T/hist.log" 1)"; [[ "$out" == *rol
 out="$(dh releases_report shop.example.com)"
 [[ "$out" == *"* 20261120-100000-abc1234  abc1234  main"*"by ali"* && "$out" == *"  20261118-090000-1111111"* && "$out" == *"(the placeholder page from create-site)"* ]] \
     && ok "history: releases on disk, the live one marked" || bad "releases report: $out"
+out="$(dh eval "history_from_log shop.example.com '$T/hist.log' 10 >/dev/null; releases_report shop.example.com >/dev/null; machine_lines_report")"
+[[ "$out" == *"SERVIO_DEPLOY=2026-11-20T10:00:00Z|deploy|ali|ok|95s"* && "$out" == *"SERVIO_DEPLOY=2026-11-21T09:05:00Z|rollback|sara|ok|3s"* && "$out" != *"fix-permissions"* ]] \
+    && ok "history machine lines: SERVIO_DEPLOY time|kind|by|result|duration" || bad "history machine: $out"
+[[ "$out" == *"SERVIO_RELEASE=live|20261120-100000-abc1234|abc1234|main|ali|"* && "$out" == *"SERVIO_RELEASE=old|20261118-090000-1111111|"* ]] \
+    && ok "history machine lines: SERVIO_RELEASE live or old|name|commit|branch|by|time" || bad "release machine: $out"
 JD="$T/histjobs"; mkdir -p "$JD/20261121-090000-aaaaaa" "$JD/20261121-080000-bbbbbb" "$JD/20261120-080000-cccccc"
 printf 'script=deploy-site.sh\nuser=sara\nsite=shop.example.com\n' > "$JD/20261121-090000-aaaaaa/meta"; echo 1 > "$JD/20261121-090000-aaaaaa/exit-code"
 printf 'script=deploy-site.sh\nuser=ali\nsite=blog.example.com\n' > "$JD/20261121-080000-bbbbbb/meta"
@@ -1614,6 +1635,47 @@ mkdir -p "$T/keep/web1_shop.example.com_20261130-101500"; printf 'A=1\n' > "$T/k
 out="$( (ENV_EDIT_SOURCE_ONLY=1; source "$S/env-edit.sh"; KEEP_DIR="$T/keep"; host=web1; domain=shop.example.com; leftovers < /dev/null) 2>&1)"
 [[ "$out" == *"Unsent edits of shop.example.com"* && "$out" == *"web1_shop.example.com_20261130-101500"* && "$out" == *"--retry"* ]] \
     && ok "env-edit: leftovers of the same site are listed on the next run, with the --retry command" || bad "leftovers: $out"
+
+echo "== report.sh: a static HTML snapshot from read-only scripts (item 89)"
+RP="$T/report"; mkdir -p "$RP/backups/web1/shop.example.com" "$RP/out"
+cat > "$RP/fake-run.sh" <<'FAKE'
+#!/usr/bin/env bash
+# Fake run.sh for report.sh: canned output per script; records what was asked.
+echo "$2 ${3:-}" >> "$FAKE_DIR/calls"
+case "$2" in
+  inventory.sh) [ -n "${FAKE_INV_FAIL:-}" ] && { echo "Couldn't connect to 'web1'"; exit 6; }
+    printf '%s\n' "==> Server" "os: Ubuntu" "==> Machine lines (for report.sh; the summary is above)" \
+      "SERVIO_OS=Ubuntu 24.04.5 LTS" "SERVIO_DISK=4G used of 48G" "SERVIO_DISK_PCT=9" "SERVIO_PHP=8.4-fpm(active)" \
+      "SERVIO_SITE=shop.example.com" "SERVIO_SITE_MANAGED=yes" "SERVIO_SITE_PHP=8.4" "SERVIO_SITE_POOL=up" "SERVIO_SITE_HTTPS=yes" \
+      "SERVIO_SITE_CERT_EXPIRES=2099-01-01" "SERVIO_SITE_COMMIT=abc1234" "SERVIO_SITE_BRANCH=main" "SERVIO_SITE_LARAVEL=13.2.1" "SERVIO_SITE_ENV=present" \
+      "SERVIO_SITE_SUSPENDED=no" "SERVIO_SITE_WORKERS=horizon=RUNNING" "SERVIO_SITE_SCHEDULER=on" \
+      "SERVIO_SITE=static.example.com" "SERVIO_SITE_MANAGED=no" \
+      'SERVIO_PROBLEM=shop.example.com: certificate expires in 5 days (2026-12-06): is renewal working?' \
+      'SERVIO_PROBLEM=server: failed services: <script>alert(1)</script>.service' ;;
+  health.sh) printf '%s\n' "  PASS          load: 0.1 on 2 CPUs" "  WARN          memory: 8% available" "  Result: 1 passed" "" "Likely cause:" "  - Nothing matched a known problem." ;;
+  security-check.sh) printf '%s\n' "  FAIL          root login: allowed" "  PASS          firewall: on" ;;
+  deploy-history.sh) printf '%s\n' "SERVIO_DEPLOY=2026-11-20T10:00:12Z|deploy|ali|ok|12s" "SERVIO_RELEASE=live|20261120-100000-abc1234|abc1234|main|ali|2026-11-20T10:00:09Z" ;;
+esac
+FAKE
+echo x > "$RP/backups/web1/shop.example.com/shop.example.com-db-20200101-010101.sql.gz.age"
+rpt() { SERVIO_REPORT_RUN="$RP/fake-run.sh" FAKE_DIR="$RP" SERVIO_REPORT_DIR="$RP/out" SERVIO_BACKUP_DIR="$RP/backups" SERVIO_REPORT_PAUSE=0 bash "$S/report.sh" "$@" 2>&1; }
+rm -f "$RP/calls"; out="$(rpt web1)"; rc=$?
+html="$(ls -t "$RP"/out/*.html 2>/dev/null | head -1)"
+[ "$rc" = 0 ] && [ -f "$html" ] && [[ "$out" == *"SERVIO_REPORT=$html"* ]] && ok "report.sh writes one HTML file and prints its path" || bad "report: $rc $out"
+[ "$(cat "$RP/calls" | tr '\n' ' ')" = "inventory.sh  health.sh  security-check.sh  deploy-history.sh shop.example.com " ] \
+    && ok "report.sh: only read-only scripts, deploy history only for Servio's own sites" || bad "report calls: $(cat "$RP/calls")"
+page="$(cat "$html")"
+[[ "$page" != *"<script>alert"* && "$page" == *"&lt;script&gt;alert(1)&lt;/script&gt;"* ]] && ok "report: a value from the server is escaped, never HTML" || bad "report escaping"
+[[ "$page" == *"Give shop.example.com HTTPS on web1"* && "$page" == *"Check the health of web1"* ]] && ok "report: problems with the sentence to say to Claude" || bad "report say"
+[[ "$page" == *"no database backup"* || "$page" == *"the newest database backup is"* ]] && ok "report: an old database backup on this laptop is a problem" || bad "report backup problem"
+[[ "$page" == *"security: root login"* && "$page" == *"health: memory"* ]] && ok "report: health WARN and security FAIL are listed as problems" || bad "report checks problems"
+[[ "$page" == *"<code>abc1234</code>"* ]] && ok "report: each deploy gets its commit (matched by the release's start time)" || bad "report commit"
+! grep -qE '(src|href)="https?://|fetch\(|XMLHttpRequest|localStorage' "$html" && ok "report page: nothing from the web, no network calls, no storage" || bad "report page web"
+[[ "$page" == *"static.example.com"* && "$page" == *"Not managed by Servio"* ]] && ok "report: hand-made sites only listed by name" || bad "report other sites"
+rm -f "$RP/calls"; out="$(FAKE_INV_FAIL=1 rpt web1)"; rc=$?
+[ "$rc" = 6 ] && [[ "$out" == *"no report written"* ]] && [ "$(cat "$RP/calls" | wc -l | tr -d ' ')" = 1 ] && ok "report.sh: no connection, no report (and no more calls)" || bad "report no connection: $rc $out"
+out="$(rpt web1 other.example.com)"; rc=$?; [ "$rc" = 2 ] && [[ "$out" == *"isn't a Servio site"* ]] && ok "report.sh: a domain that isn't a Servio site is refused" || bad "report other: $rc $out"
+[ "$(rpt 'web1;reboot' >/dev/null; echo $?)" = 2 ] && ok "report.sh: an odd host alias is refused" || bad "report host"
 
 echo "== run.sh refuses bad input before any ssh (exit 2)"
 refuse() { FAKE_DIR="$T" PATH="$T/bin:$PATH" bash "$S/run.sh" "$@" >/dev/null 2>&1; local rc=$?

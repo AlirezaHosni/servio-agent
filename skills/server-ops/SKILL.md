@@ -117,10 +117,10 @@ Output markers to read and report: `SERVIO_DEPLOY_KEY=` (public deploy key), `SE
 Summarise: OS, nginx/PHP/certbot status, then per site: PHP version, HTTPS and expiry, deployed
 commit and branch, Laravel version, whether `.env` exists. It ends with **Problems**
 (certificate expiring within 14 days, a pool not running, a missing `.env`, a site never
-deployed, failed services, a disk 90%+ full): always repeat those to the user.
-For "which servers do we have" / "all servers", ask which host aliases to check (or use the ones
-named earlier), run inventory on each, then give **one** overview: a table of servers, then all
-sites with server, PHP, HTTPS expiry and deployed commit, then every server's Problems together.
+deployed, failed services, a disk 90%+ full): always repeat those. Its `SERVIO_*` lines are for report.sh.
+"All servers": inventory on each alias, then **one** overview (servers, sites, all Problems).
+**A report page** ("make a report of web1"): `bash ${CLAUDE_PLUGIN_ROOT}/skills/server-ops/scripts/report.sh <host> [domain]`
+(read-only, about a minute); give the `SERVIO_REPORT=` file path and the Problems it lists.
 
 ### Health and "why is my site down?" (read-only, no OK needed)
 `run.sh <host> health.sh` (server) or `run.sh <host> health.sh <domain>` (server + that site).

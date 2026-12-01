@@ -524,7 +524,7 @@ anything, no secrets: pages are static HTML files opened in a browser. Anything 
     - **The `.env` tools:** what to ask Claude (`env.sh`), what to run yourself (`env-secret.sh`,
       `env-edit.sh`), Shift+Insert in Git Bash
     - light and dark theme, works offline; the TUTORIAL's step 2 links to it.
-89. **Server report** (**planned, v0.9**): `report.sh <host> [domain]` on the laptop runs **only
+89. **Server report** (**done, v0.9**): `report.sh <host> [domain]` on the laptop runs **only
     read-only scripts** and writes ONE static HTML snapshot, e.g.
     `~/ServioReports/<host>-<time>.html` (`600`, outside any repo):
     - **Problems first** (certificates expiring, failed services, a stale or missing backup, the
@@ -538,7 +538,7 @@ anything, no secrets: pages are static HTML files opened in a browser. Anything 
     Nothing the scripts don't already show (masked, no secrets). The guard may allow `report.sh`
     without a prompt (read-only scripts only, through the exact `run.sh` form); Claude makes it
     on request ("make a report of web1") and gives the file's path.
-90. **Machine lines from the read-only scripts** (**planned, v0.9**, needed by 89 and later by
+90. **Machine lines from the read-only scripts** (**done, v0.9**: inventory and deploy-history; health and security-check keep their PASS/WARN/FAIL lines, read as they are; needed by 89 and later by
     Servio): inventory, health, site-details, security-check and deploy-history also print
     `SERVIO_<THING>=<value>` lines (some already do: `SERVIO_JOB_ID`, `SERVIO_CERTIFICATE_EXPIRES`),
     one fact per line, values checked against a pattern. The report reads those instead of

@@ -123,8 +123,9 @@ for my $text ($cmd, $flat) {
     decide('deny', "this command touches servio's secrets on this laptop ($1). The scripts use them without showing them; never read, copy or decrypt with them by hand.")
         if $text =~ m{(\.config[\\/]+servio[\\/]+(?:age-key|cloudflare-token|alert-webhook|env-edit)[^\s;&|)'"]*)};
     # The .env tools that carry secrets (item 86): only the user runs them, in their own terminal.
+    # RUNNING them (the script followed by arguments: a host): reading or checking the code isn't.
     decide('deny', "$1 carries secrets: only the user runs it, in their own terminal. Give them the command instead.")
-        if $text =~ /(?:^|[^A-Za-z0-9_-])(env-(?:secret|edit)\.sh)(?![A-Za-z0-9_.-])/;
+        if $text =~ /(?:^|[^A-Za-z0-9_-])(env-(?:secret|edit)\.sh)(?![A-Za-z0-9_.-])["']?\s+[A-Za-z0-9_]/;
     decide('deny', "env.sh $1 carries the .env's secrets: only env-secret.sh / env-edit.sh send it, run by the user. Claude may use show, set and app-key.")
         if $text =~ /(?:^|[^A-Za-z0-9_-])env\.sh(?![A-Za-z0-9_.-])[^;&|\n]*?\s(get|put|secret)(?=\s|$)/;
     if ($remote) {
@@ -170,6 +171,19 @@ sub parse_exact_run {
     return { host => $w[2], script => $w[3], args => [@w[4 .. $#w]] };
 }
 
+# report.sh (item 89): runs only read-only scripts through run.sh and writes a file on the laptop.
+# In its exact form, `bash <this plugin's report.sh> <host> [domain]`, it needs no prompt.
+my $our_report = norm_path("$plugin_root/skills/server-ops/scripts/report.sh");
+if ($cmd !~ /[;&|<>`\$(){}\n\r]/) {
+    my @w;
+    while ($cmd =~ /\G\s*(?:"([^"]*)"|'([^']*)'|([^\s"'\\]+))/gc) { push @w, defined $1 ? $1 : defined $2 ? $2 : $3; }
+    if (($cmd =~ /\G\s*$/gc) && @w >= 3 && @w <= 4 && $w[0] eq 'bash' && norm_path($w[1]) eq $our_report) {
+        decide('ask', "unusual host alias '$w[2]'.") unless $w[2] =~ /^[A-Za-z0-9_][A-Za-z0-9._-]{0,62}$/;
+        decide('ask', 'unusual domain.') if @w == 4 && $w[3] !~ /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+        decide('allow', "read-only: a report of $w[2] (read-only scripts only; an HTML file on this laptop).");
+    }
+}
+
 if (my $r = parse_exact_run($cmd)) {
     my ($host, $script, @args) = ($r->{host}, $r->{script}, @{ $r->{args} });
     # The same checks run.sh makes; run.sh would refuse anyway, but then don't pre-approve it.
@@ -204,7 +218,7 @@ if (my $r = parse_exact_run($cmd)) {
 
 # ---- 3. run.sh in any other form ----------------------------------------------------------
 decide('ask', 'run.sh is used in an unexpected form (chained, piped, or not the plugin\'s own run.sh). Review the whole command.')
-    if $cmd =~ /run\.sh/ || $flat =~ /run\.sh/;
+    if $cmd =~ /(?:run|report)\.sh/ || $flat =~ /(?:run|report)\.sh/;
 
 # ---- 4. other commands that reach a server ------------------------------------------------
 if ($remote) {

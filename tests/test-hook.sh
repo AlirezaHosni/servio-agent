@@ -73,6 +73,10 @@ check deny  "bash $RUN web1 env.sh shop.example.com secret STRIPE_SECRET --dry-r
 check deny  "bash $ROOT/skills/server-ops/scripts/env-secret.sh web1 shop.example.com STRIPE_SECRET"
 check deny  "bash $ROOT/skills/server-ops/scripts/env-edit.sh web1 shop.example.com"
 check deny  "echo sk_live_x | bash env-secret.sh web1 shop.example.com STRIPE_SECRET"
+check deny  "bash \"$ROOT/skills/server-ops/scripts/env-edit.sh\" web1 shop.example.com"
+check none  "bash -n $ROOT/skills/server-ops/scripts/env-edit.sh"
+check none  "shellcheck skills/server-ops/scripts/env-edit.sh"
+check none  "grep -n retry skills/server-ops/scripts/env-edit.sh"
 check ask   "bash $RUN web1 env.sh shop.example.com rotate"
 check none  "grep -n env.sh README.md"
 check allow "bash $RUN web1 deploy-history.sh shop.example.com 20"
@@ -145,6 +149,15 @@ long="ssh web1 echo $(head -c 25000 /dev/zero | tr '\0' 'a')"
 check ask "$long"
 out="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"ssh web1 uptime"}}' | env PATH=/nonexistent /usr/bin/bash "$HOOK" 2>/dev/null)"
 [[ "$out" == *'"ask"'* ]] && echo "ok    perl missing: ask (fail closed)" || { echo "FAIL  perl missing: $out"; fail=1; }
+echo "== report.sh (item 89): read-only, allowed in its exact form"
+REPORT="$ROOT/skills/server-ops/scripts/report.sh"
+check allow "bash $REPORT web1"
+check allow "bash \"$REPORT\" web1 shop.example.com"
+check ask   "bash $REPORT 'web1;reboot'"
+check ask   "bash $REPORT web1 SHOP;x"
+check ask   "bash /tmp/elsewhere/report.sh web1"
+check ask   "bash $REPORT web1 && ssh web1 reboot"
+
 echo "== Not only Bash: PowerShell and terminal tools are checked the same way (FINDING 14)"
 tool_decision() { # $1 tool name, $2 command
     perl -MJSON::PP -e 'print encode_json({tool_name=>$ARGV[0], tool_input=>{command=>$ARGV[1]}})' "$1" "$2" \

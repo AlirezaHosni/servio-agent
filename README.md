@@ -22,6 +22,7 @@ the same server layout, so a server set up with this plugin can be adopted by Se
 | Ask Claude… | Script | Changes the server? |
 |---|---|---|
 | "What's running on web1?" | `inventory.sh` | No (read-only) |
+| "Make a report of web1" | `report.sh <host> [domain]` (on your laptop) | No: read-only checks into one HTML page, `~/ServioReports/` (problems first, each with what to say to Claude) |
 | "Is web1 healthy?" / "Why is shop.example.com down?" | `health.sh [domain]` | No |
 | "Show the Laravel errors of shop.example.com" / "Who logged in to web1?" | `logs.sh` | No |
 | "Who's hammering shop.example.com?" | `traffic.sh <domain> [minutes]` | No |

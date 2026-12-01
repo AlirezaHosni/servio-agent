@@ -363,6 +363,15 @@ version, and `.env: present`.
 
 All of these are read-only: Claude runs them without asking.
 
+> Make a report of web1.
+
+One HTML page on your laptop (`~/ServioReports/web1-<time>.html`), about a minute to make:
+**Problems first**, each with the sentence to say to Claude (a copy button), then the server,
+every site (PHP, HTTPS and days left, aliases, live commit, workers, scheduler, suspended), the
+backups on your laptop, the health and security checks, and each site's deploys with their
+commits. It's a snapshot ("as of" at the top), made from read-only checks: nothing on the page
+can change the server. Ask again for a fresh one.
+
 > Is web1 healthy?
 
 Load, memory, disk **and inodes**, failed services, processes killed for lack of memory, the

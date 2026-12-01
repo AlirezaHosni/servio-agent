@@ -422,6 +422,15 @@ test zone. Save it: `~/.config/servio/cloudflare-token.txt` (one line, `chmod 60
 
 ## 13. Seeing everything (read-only, no prompts)
 
+- [ ] **Report page (v0.9):** "Make a report of web1." Pass if: no permission prompt (the guard
+      allows `report.sh` in its exact form), about a minute, then a `SERVIO_REPORT=` path in
+      `~/ServioReports/` (mode 600). Open it: "as of" time; **Problems first**, each with "Say to
+      Claude" and a working Copy button; Server; a card per site (PHP, HTTPS and days left,
+      aliases, live commit, workers, scheduler, suspended); backups on this laptop (count, newest,
+      age); Health; Security check; Deploy history with a commit per deploy. Nothing on the page
+      changes anything; no secrets in it. "Make a report of shop.example.com on web1" → only that
+      site. No "Connection refused" while it runs (the calls are spaced out for the firewall).
+
 - [ ] "Is web1 healthy?" → load, memory, disk **and inodes**, failed services, OOM kills,
       firewall, open ports; PASS/WARN/FAIL/NOT ASSESSED.
 - [ ] **502 on purpose:** `sudo systemctl stop php8.4-fpm`. "shop.example.com shows 502, why?"

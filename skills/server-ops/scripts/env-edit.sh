@@ -40,7 +40,7 @@ open_editor() {
     local f="$1" ed="${VISUAL:-${EDITOR:-}}"
     if [ -n "$ed" ]; then
         echo "Opening it with $ed (from \$VISUAL / \$EDITOR)."
-        # shellcheck disable=SC2086  (an editor setting may carry its own flags, like "code --wait")
+        # shellcheck disable=SC2086 # an editor setting may carry its own flags, like "code --wait"
         $ed "$f"
     elif command -v code >/dev/null 2>&1; then
         echo "Opening it in VS Code. Close the tab when you're done (saving alone doesn't send it)."

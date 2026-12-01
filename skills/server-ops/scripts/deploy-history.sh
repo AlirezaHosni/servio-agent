@@ -29,6 +29,7 @@ main() {
 
     step "Deploy jobs still on the server (full output: job-status.sh <id>)"
     deploy_jobs "$domain" "$JOBS_DIR"
+    machine_lines_report
 }
 
 # history_from_log <domain> <log> <n>: deploys and rollbacks of this site, the last n.
@@ -45,6 +46,13 @@ history_from_log() {
         shift @args;                                   # the domain itself
         printf "  %s  %-8s by %-12s %-12s %6s  %s\n", @f, join(" ", @args);
     '
+    # Machine lines (item 90): time|deploy or rollback|by|result|duration
+    local line
+    while IFS= read -r line; do machine_line DEPLOY "$line"; done < <(printf '%s\n' "$lines" | perl -ne '
+        my ($t) = /^(\S+)/; my ($u) = / user=(\S+)/; my ($s) = / script=(deploy|rollback)-site\.sh/;
+        my ($r) = / result=(\S+)/; my ($d) = / duration=(\S+)/;
+        print join("|", map { defined && /^[A-Za-z0-9._:+-]{1,40}$/ ? $_ : "?" } $t, $s, $u, $r, $d), "\n";
+    ')
 }
 
 # releases_report <domain>: every release with its .servio-release; the live one marked.
@@ -60,6 +68,8 @@ releases_report() {
         read_release "$(site_releases "$domain")/$name"
         printf '  %s %s  %s  %-20s by %-12s %s\n' "$([ "$name" = "$live" ] && echo '*' || echo ' ')" "$name" \
             "${REL_COMMIT:0:7}" "${REL_BRANCH:-?}" "${REL_BY:-?}" "${REL_TIME:-?}"
+        # Machine line (item 90): live or old|release|commit|branch|by|deployed
+        machine_line RELEASE "$([ "$name" = "$live" ] && echo live || echo old)|$name|${REL_COMMIT:0:7}|${REL_BRANCH:-?}|${REL_BY:-?}|${REL_TIME:-?}"
     done
     [ "$any" -eq 1 ] && echo "  (* = live)" || echo "  No releases (not created with v0.5 release folders)."
 }

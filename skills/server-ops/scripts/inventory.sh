@@ -61,8 +61,32 @@ main() {
     disk_pct="$(df -P / | awk 'NR==2 {sub(/%/, "", $5); print $5}')"
     [[ "$disk_pct" =~ ^[0-9]+$ ]] && [ "$disk_pct" -ge 90 ] && problem "server: disk / is $disk_pct% full"
 
+    server_machine_lines "${php_list# }" "${disk_pct:-}"
     sites_report
     problems_report
+    machine_lines_report
+}
+
+# The server's facts as machine lines (item 90), read again here so the text above stays as it is.
+server_machine_lines() {
+    local php_list="$1" disk_pct="$2" ru
+    machine_line OS "${PRETTY_NAME:-unknown}"
+    machine_line HOSTNAME "$(hostname)"
+    machine_line UPTIME "$(uptime -p 2>/dev/null || true)"
+    machine_line DISK "$(df -h / | awk 'NR==2 {print $3 " used of " $2}')"
+    machine_line DISK_PCT "$disk_pct"
+    machine_line MEMORY "$(free -h | awk '/^Mem:/ {print $3 " used of " $2}')"
+    if command -v nginx >/dev/null 2>&1; then
+        machine_line NGINX "$(nginx -v 2>&1 | sed 's/^nginx version: //') $(systemctl is-active nginx 2>/dev/null || true)"
+    else
+        machine_line NGINX "not installed"
+    fi
+    machine_line PHP "$php_list"
+    machine_line MYSQL "$(service_state mysql)"
+    if ru="$(redis_unit)"; then machine_line REDIS "$ru $(systemctl is-active "$ru" 2>/dev/null || true)"; else machine_line REDIS "not installed"; fi
+    machine_line CERTBOT "$(command -v certbot >/dev/null 2>&1 && echo "timer $(systemctl is-active certbot.timer 2>/dev/null || true)" || echo missing)"
+    command -v ufw >/dev/null 2>&1 && machine_line FIREWALL "$(ufw status | head -n 1)"
+    return 0
 }
 
 # Problems found along the way, printed together at the end (item 3).
@@ -75,6 +99,7 @@ problems_report() {
     else
         printf -- '- %s
 ' "${PROBLEMS[@]}"
+        local p; for p in "${PROBLEMS[@]}"; do machine_line PROBLEM "$p"; done
         echo "(details and likely cause: health.sh [domain])"
     fi
 }
@@ -189,6 +214,33 @@ site_report() {
     [ -z "$SITE_ALIASES" ] || echo "    also:      $SITE_ALIASES"
     [ -z "$SITE_WWW" ] || echo "    www:       $SITE_WWW -> $domain"
     if [ "$SITE_SUSPENDED" -eq 1 ]; then echo "    SUSPENDED: visitors see the 503 page (suspend-site.sh resume)"; problem "$domain: suspended"; fi
+
+    # The same facts as machine lines (item 90); each belongs to the SERVIO_SITE line before it.
+    local https=no cert_date="" workers
+    [ -f "$cert" ] && cert_date="$(date -u -d "$(openssl x509 -enddate -noout -in "$cert" | cut -d= -f2)" +%Y-%m-%d)"
+    [ -f "$cert" ] && grep -q "listen 443" "$file" && https=yes
+    machine_line SITE "$domain"
+    machine_line SITE_MANAGED "$([ "$managed" = yes ] && echo yes || echo no)"
+    machine_line SITE_PHP "$php"
+    machine_line SITE_POOL "$(case "$pool" in *"NOT running"*) echo down ;; *up) echo up ;; *) echo none ;; esac)"
+    machine_line SITE_HTTPS "$https"
+    machine_line SITE_CERT_EXPIRES "${cert_date:-none}"
+    machine_line SITE_COMMIT "$commit"
+    # Only for a deployed site: REL_* still hold the PREVIOUS site's values otherwise.
+    if [ "$commit" = "not deployed" ]; then
+        machine_line SITE_BRANCH ""; machine_line SITE_RELEASE ""
+    else
+        machine_line SITE_BRANCH "${REL_BRANCH:-}"; machine_line SITE_RELEASE "${release:-}"
+    fi
+    machine_line SITE_LARAVEL "$laravel"
+    machine_line SITE_ENV "$env_file"
+    machine_line SITE_ALIASES "$SITE_ALIASES"
+    machine_line SITE_WWW "$SITE_WWW"
+    machine_line SITE_SUSPENDED "$([ "$SITE_SUSPENDED" -eq 1 ] && echo yes || echo no)"
+    # "s_user-worker:s_user-worker_00 RUNNING" -> "worker=RUNNING" (one per kind: worker, horizon, reverb).
+    workers="$(site_worker_status "$domain" 2>/dev/null | awk -v u="$user-" '{ split($1, a, ":"); k = a[1]; if (index(k, u) == 1) k = substr(k, length(u) + 1); print k "=" $2 }' | sort -u | paste -sd, - || true)"
+    machine_line SITE_WORKERS "${workers%,}"
+    machine_line SITE_SCHEDULER "$(site_has_scheduler "$domain" && echo on || echo off)"
 }
 
 # service_state <unit>: active / inactive / failed, or "not installed".
