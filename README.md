@@ -2,27 +2,37 @@
 
 [![CI](https://github.com/AlirezaHosni/servio-agent/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AlirezaHosni/servio-agent/actions/workflows/ci.yml)
 
-A Claude Code plugin that does Ploi-like server work over SSH, straight from the agent app:
-list what runs on a server, check its health and security, read logs, find out why a site is
-down, provision a fresh Ubuntu server, create a Laravel site, deploy it from git, give it HTTPS,
-and delete it. There's no panel in between: Claude runs a small set of
-reviewed bash scripts on your servers through your own SSH setup.
+Manage your Laravel servers by talking to your AI coding agent. Ask in plain words and it
+provisions a fresh Ubuntu server, creates a site, deploys it from git with zero downtime, gives
+it HTTPS, runs its queue workers and scheduler, backs it up, checks its health and security,
+reads its logs, finds out why it's down, and deletes it when you're done. Every change is shown
+as a dry run first and waits for your OK.
+
+It covers the everyday work of a server panel like **Laravel Forge**, **Ploi**, **RunCloud**,
+**Cleavr** or **ServerPilot**, but without a panel or a hosted service in between: the agent
+runs a small set of reviewed bash scripts on **your** servers, through **your** own SSH setup.
+Nothing to sign up for, no keys handed to a third party.
+
+It works best in **Claude Code** (as a plugin, with a guard hook that enforces the safety rules)
+and also works in **Codex** and other agents that read `SKILL.md` skills (the skill and scripts
+only; see [Codex and other agents](#codex-and-other-agents)). Below, "the agent" means whichever
+one you use.
 
 The scripts are ported from [Servio](https://github.com/AlirezaHosni/Servio)'s recipes and use
 the same server layout, so a server set up with this plugin can be adopted by Servio later.
 
-> **Status: v0.8.0, not yet tested against a real server.** The scripts' building blocks, the
-> inventory (on a fake server folder), long jobs, run.sh (with a fake ssh), the guard and the
-> skill are tested locally and in CI (`tests/`, `.github/workflows/ci.yml`). The real-server
-> test plan is [tests/REAL-SERVER-TESTS.md](tests/REAL-SERVER-TESTS.md). Try it on a throwaway
+> **Status: v0.9 (in development), tested on a real Ubuntu 24.04 server.** Every feature is
+> being run on a real server with [tests/REAL-SERVER-TESTS.md](tests/REAL-SERVER-TESTS.md); what
+> that found is fixed. 22.04 and 26.04 are next. The building blocks, the guard and the skill are
+> also tested locally and in CI (`tests/`, `.github/workflows/ci.yml`). Try it on a throwaway
 > server before you use it on a live one.
 
 ## What it can do
 
-| Ask Claude… | Script | Changes the server? |
+| Ask the agent… | Script | Changes the server? |
 |---|---|---|
 | "What's running on web1?" | `inventory.sh` | No (read-only) |
-| "Make a report of web1" | `report.sh <host> [domain]` (on your laptop) | No: read-only checks into one HTML page, `~/ServioReports/` (problems first, each with what to say to Claude) |
+| "Make a report of web1" | `report.sh <host> [domain]` (on your laptop) | No: read-only checks into one HTML page, `~/ServioReports/` (problems first, each with what to say to the agent) |
 | "Is web1 healthy?" / "Why is shop.example.com down?" | `health.sh [domain]` | No |
 | "Show the Laravel errors of shop.example.com" / "Who logged in to web1?" | `logs.sh` | No |
 | "Who's hammering shop.example.com?" | `traffic.sh <domain> [minutes]` | No |
@@ -66,15 +76,15 @@ deployed, failed services, a full disk). `health.sh` ends with **Likely cause** 
 runbook from `runbooks/`.
 
 **It can't** (yet): firewall rule changes, push-to-deploy, Docker sites, metrics over time,
-non-Ubuntu servers. Claude never sees a secret from a `.env`: it sets only plain settings
+non-Ubuntu servers. The agent never sees a secret from a `.env`: it sets only plain settings
 (`env.sh`); passwords and API keys go in through `env-secret.sh` / `env-edit.sh`, which you run.
 
 ## How it stays safe
 
-- **Your OK first.** The skill tells Claude to run inventory (read-only) first, show you the
+- **Your OK first.** The skill tells the agent to run inventory (read-only) first, show you the
   exact command, and wait for your "yes" before anything that changes a server. Deleting a site
   needs you to type the domain; the script itself refuses if what you typed doesn't match.
-- **Only reviewed scripts.** Claude is told to use the bundled scripts, not improvise bash.
+- **Only reviewed scripts.** The agent is told to use the bundled scripts, not improvise bash.
   Each script validates its inputs (domain, folder, PHP version allow-list, branch, git URL),
   stops at the first error (`set -euo pipefail`), and is safe to run again.
 - **nginx never goes down for everyone.** Every config change runs `nginx -t` and is undone if
@@ -82,9 +92,9 @@ non-Ubuntu servers. Claude never sees a secret from a `.env`: it sets only plain
 - **Let's Encrypt is asked only when it will work.** The SSL script first checks that the domain
   reaches the server, so a DNS mistake doesn't burn Let's Encrypt's 5-failures-per-hour limit.
 - **Secrets stay on the server.** Deploy keys are made on the server and only the public half
-  is printed. Certificates' private keys never leave it. Claude never reads `.env` files.
-- **A guard hook decides by proof, not by guessing.** `hooks/servio-guard.pl` runs before every
-  shell command in Claude Code: the Bash tool, the PowerShell tool (Windows) and the desktop
+  is printed. Certificates' private keys never leave it. The agent never reads `.env` files.
+- **A guard hook decides by proof, not by guessing** (Claude Code). `hooks/servio-guard.pl` runs
+  before every shell command: the Bash tool, the PowerShell tool (Windows) and the desktop
   app's terminal tools. Only the Bash tool's run.sh is ever allowed without a prompt (in
   PowerShell, `bash` may be WSL's):
   - **allows without a prompt** only the plugin's **own** `run.sh` in its exact form with a
@@ -95,7 +105,7 @@ non-Ubuntu servers. Claude never sees a secret from a `.env`: it sets only plain
     when hidden with backslashes, quotes or wildcards (`.e\nv`, `".e"nv`, `.e*`, `id_*`), and
     servio's own secrets on your laptop (the age key, the Cloudflare token, the alerts webhook,
     `env-edit.sh`'s kept copies)
-  - **denies the same secret files to Claude's file tools** (Read, Grep, Edit, Write), which open
+  - **denies the same secret files to the file tools** (Read, Grep, Edit, Write), which open
     files without a shell: private keys and `~/.config/servio/…` can't be read or replaced that
     way either (`.pub` keys, `~/.ssh/config` and `known_hosts` stay readable)
   Normal commands in your own projects get no decision (your local `.env` isn't blocked).
@@ -116,10 +126,10 @@ non-Ubuntu servers. Claude never sees a secret from a `.env`: it sets only plain
 This is the quick version ("approach A"). Servio as a central panel ("approach B") fixes most
 of these later; the plugin will then talk to Servio instead of SSHing directly.
 
-- **Root SSH access on every laptop.** Everyone who uses the plugin has an SSH key that can
+- **Root SSH access on every laptop.** Everyone who uses it has an SSH key that can
   `sudo` on the servers. When someone leaves the team, remove their key from every server
   (`~/.ssh/authorized_keys`) and rotate any shared key.
-- **No shared inventory.** Each teammate's Claude sees the servers fresh each time. The lock on
+- **No shared inventory.** Each teammate's agent sees the servers fresh each time. The lock on
   each server stops two changes on the same site at once, but there's no shared list of servers.
 - **No central audit log.** Each server has its own log of changes; there's no single place that
   shows everything across servers.
@@ -127,12 +137,13 @@ of these later; the plugin will then talk to Servio instead of SSHing directly.
   read-only scripts run without a prompt; secrets are denied), and the scripts enforce input
   checks and the delete confirmation. Other rules (read-only first, no improvising) are
   instructions to the model. Raw `ssh` is only *asked*, not blocked, and an encoded workaround (base64, a script file) can still hide a secret read from the
-  text checks: read what you approve. Keep Claude Code's permission prompts on for Bash.
-- **Codex gets the skill but not the hook.** See below.
+  text checks: read what you approve. Keep your agent's permission prompts on for shell commands.
+- **Other agents (Codex…) get the skill but not the hook.** See below.
 
 ## Requirements
 
-- Claude Code (with Git Bash on Windows, which Claude Code needs anyway). On Windows, run your own
+- An AI coding agent: Claude Code (recommended: the guard hook works there; on Windows it uses
+  Git Bash), or Codex and others that read `SKILL.md` skills. On Windows, run your own
   checks in Git Bash too: in PowerShell, `bash` may be WSL's, a different system
 - `ssh` with a key it can use without asking (in an SSH agent, or on Windows a key without a
   passphrase: Git Bash's ssh doesn't use Windows' ssh-agent), and a `Host` alias per server in
@@ -145,6 +156,8 @@ of these later; the plugin will then talk to Servio instead of SSHing directly.
   deploy (`ci-status.sh`, read-only)
 
 ## Install
+
+In Claude Code:
 
 ```text
 /plugin marketplace add AlirezaHosni/servio-agent
@@ -161,11 +174,13 @@ a browser: fill in your server's IP and an alias, and it writes the SSH config, 
 permission commands, the checks, the backup keys and the token files for you (Windows, macOS or
 Linux). A static page: it runs nothing, sends nothing and saves nothing.
 
-### Codex
+### Codex and other agents
 
 Codex reads the same `SKILL.md` format. Copy (or symlink) `skills/server-ops` into
-`~/.agents/skills/server-ops` (or a repo's `.agents/skills/`). Codex has no equivalent of the
-plugin hook, so there the secrets rule is advice only.
+`~/.agents/skills/server-ops` (or a repo's `.agents/skills/`). Other agents that load skills work
+the same way. They have no equivalent of the plugin's guard hook, so there the safety rules
+(dry run first, never read secrets) are instructions to the model only: keep their command
+approval on and read what you approve.
 
 ## Layout
 
@@ -201,7 +216,7 @@ claude plugin validate .
 ```
 
 `tests/skill-prompts.md` lists prompts that should and shouldn't trigger the skill: try them in
-a session with the plugin installed after changing the skill's description.
+your agent with the skill installed after changing the skill's description.
 
 These run without a server: fakes stand in for ssh, systemd, curl and the server's files. The
 rest is proved on real servers with [tests/REAL-SERVER-TESTS.md](tests/REAL-SERVER-TESTS.md):
